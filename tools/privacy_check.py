@@ -9,11 +9,17 @@ Runs automatically before every PlatformIO build (extra_scripts) and can be run 
 """
 import os, re, sys
 
+PIOENV = ""
 try:  # run by hand
     ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 except NameError:  # run by PlatformIO (SCons has no __file__)
     Import("env")  # noqa: F821
     ROOT = env.subst("$PROJECT_DIR")  # noqa: F821
+    PIOENV = env.subst("$PIOENV")  # noqa: F821
+
+if PIOENV == "crowpanel7_lora" and not os.path.isdir(os.path.join(ROOT, "third_party", "MeshCore", "src")):
+    print("The crowpanel7_lora build needs MeshCore: run `git submodule update --init` in the project folder first.")
+    sys.exit(1)
 
 
 def read(rel):
@@ -46,7 +52,9 @@ for flag in ("ENABLE_WIFI_INTERFACE", "ADMIN_PASSWORD", "ENABLE_USB_INTERFACE"):
     if re.search(r"^\s*-D\s*" + flag, lora_env, flags=re.M):
         problems.append(f"platformio.ini [env:crowpanel7_lora]: {flag} must not be set (MeshCore would reach the network or a second app)")
 mc = os.path.join(ROOT, "third_party", "MeshCore")
-if lora_env and os.path.isdir(mc):
+# (without the submodule checked out there is nothing to check; the crowpanel7_lora build itself then stops
+# on a missing MeshCore header, with `git submodule update --init` as the fix)
+if lora_env and os.path.isdir(os.path.join(mc, "src")):
     built = []
     for sub in ("src", "src/helpers", "src/helpers/radiolib"):
         d = os.path.join(mc, sub)
