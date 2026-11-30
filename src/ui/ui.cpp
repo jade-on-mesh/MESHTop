@@ -43,9 +43,9 @@ Platform *P = nullptr;
 int curScreen = S_MAP;
 static bool idle = false;  // untouched for a while: back on the map, dimmed (at night, by default)
 
-static const lv_font_t *F12 = &lv_font_montserrat_12, *F14 = &lv_font_montserrat_14, *F16 = &lv_font_montserrat_16,
-                       *F18 = &lv_font_montserrat_18, *F20 = &lv_font_montserrat_20, *F24 = &lv_font_montserrat_24,
-                       *F28 = &lv_font_montserrat_28;
+static const lv_font_t *F12 = &mt_font_12, *F14 = &mt_font_14, *F16 = &mt_font_16,
+                       *F18 = &mt_font_18, *F20 = &mt_font_20, *F24 = &mt_font_24,
+                       *F28 = &mt_font_28;
 
 // ================================================================ helpers
 lv_obj_t *mkLabel(lv_obj_t *parent, const lv_font_t *f, uint32_t color, const char *txt) {
@@ -1801,6 +1801,7 @@ void begin(Model *m, Platform *p) {
   M = m;
   P = p;
   scr = lv_screen_active();
+  emojiFontsInit();  // fonts with the emoji fallback, before anything uses them
   setPalette(wantDay());
   buildAll();
   lv_timer_create(fastTimer, 250, nullptr);

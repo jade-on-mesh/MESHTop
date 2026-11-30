@@ -27,7 +27,8 @@ def strip_comments(src):
 
 
 problems = []
-radio_files = ["src/core/companion.cpp", "src/core/companion.h", "src/device/ble_radio.cpp", "src/device/ble_radio.h"]
+radio_files = ["src/core/companion.cpp", "src/core/companion.h", "src/device/ble_radio.cpp", "src/device/ble_radio.h",
+               "src/device/lora_radio.cpp", "src/device/lora/target.h"]  # the last two: the crowpanel7_lora build
 for rel in radio_files:
     code = strip_comments(read(rel))
     for m in re.finditer(r"net::(\w+)", code):
@@ -36,6 +37,28 @@ for rel in radio_files:
     for bad in ["HTTPClient", "WebSocketsClient", "NetworkClient", "WiFiClient", "esp_http_client"]:
         if bad in code:
             problems.append(f"{rel}: radio code uses {bad}")
+
+# crowpanel7_lora: MeshCore's own code runs inside the panel. Its Wi-Fi companion interface and its Wi-Fi OTA
+# server must stay switched off, and the MeshCore sources built in must not open network connections.
+ini = read("platformio.ini")
+lora_env = ini.split("[env:crowpanel7_lora]", 1)[1] if "[env:crowpanel7_lora]" in ini else ""
+for flag in ("ENABLE_WIFI_INTERFACE", "ADMIN_PASSWORD", "ENABLE_USB_INTERFACE"):
+    if re.search(r"^\s*-D\s*" + flag, lora_env, flags=re.M):
+        problems.append(f"platformio.ini [env:crowpanel7_lora]: {flag} must not be set (MeshCore would reach the network or a second app)")
+mc = os.path.join(ROOT, "third_party", "MeshCore")
+if lora_env and os.path.isdir(mc):
+    built = []
+    for sub in ("src", "src/helpers", "src/helpers/radiolib"):
+        d = os.path.join(mc, sub)
+        built += [os.path.join(sub, f) for f in os.listdir(d) if f.endswith(".cpp")]
+    built += ["examples/companion_radio/MyMesh.cpp", "examples/companion_radio/DataStore.cpp"]
+    for rel in built:
+        with open(os.path.join(mc, rel), encoding="utf-8", errors="replace") as f:
+            code = strip_comments(f.read())
+        code = re.sub(r"#if(def)?\s+[^\n]*(ENABLE_WIFI_INTERFACE|ADMIN_PASSWORD)[^\n]*\n.*?#(else|endif)", "", code, flags=re.S)
+        for bad in ["HTTPClient", "WebSocketsClient", "NetworkClient", "WiFiClient", "WiFiServer", "WiFiUDP", "esp_http_client"]:
+            if bad in code:
+                problems.append(f"third_party/MeshCore/{rel}: built into the panel but uses {bad}")
 
 net = strip_comments(read("src/device/net.cpp"))
 for pat, why in [

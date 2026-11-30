@@ -1,0 +1,11 @@
+# crowpanel7_lora: built-in LoRa radio, no memory card.
+#  spiffs: MeshCore's identity, contacts and channels
+#  emoji:  the colour emoji pack (data/emoji.bin), part of the FULL install (tools/emoji_flash.py)
+#  maps:   one map pack (.pmtiles) written straight to flash with a web flasher at 0x6D0000 (GUIDE.md)
+# Name,   Type, SubType, Offset,   Size
+nvs,      data, nvs,     0x9000,   0x6000,
+phy_init, data, phy,     0xf000,   0x1000,
+factory,  app,  factory, 0x10000,  0x300000,
+spiffs,   data, spiffs,  0x310000, 0x80000,
+emoji,    data, 0x41,    0x390000, 0x340000,
+maps,     data, 0x40,    0x6D0000, 0x930000,

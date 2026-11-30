@@ -10,13 +10,14 @@
 #include <vector>
 
 #include "ui_int.h"
+#include "core/emoji.h"
 #include "core/textfix.h"
 
 namespace ui {
 using namespace st;
 
-static const lv_font_t *F12 = &lv_font_montserrat_12, *F14 = &lv_font_montserrat_14, *F16 = &lv_font_montserrat_16,
-                       *F18 = &lv_font_montserrat_18, *F20 = &lv_font_montserrat_20, *F24 = &lv_font_montserrat_24;
+static const lv_font_t *F12 = &mt_font_12, *F14 = &mt_font_14, *F16 = &mt_font_16,
+                       *F18 = &mt_font_18, *F20 = &mt_font_20, *F24 = &mt_font_24;
 
 static Companion *R() { return P->radio(); }
 static bool ready() { return R() && R()->state == R_READY; }
@@ -180,11 +181,113 @@ static void modalExtra(const char *label, std::function<void()> cb) {  // after 
   hide(modalAlt, false);
 }
 
-static lv_obj_t *promptPanel, *promptTitle, *promptHint, *promptTa, *promptKb, *promptOk, *promptChips;
+static lv_obj_t *promptPanel, *promptTitle, *promptHint, *promptTa, *promptKb, *promptOk, *promptChips, *promptEmoji;
 static std::function<bool(const std::string &)> promptCb;
-static void promptClose() { hide(promptPanel, true); }
+
+// ---------------------------------------------------------------- emoji picker (in place of the keyboard)
+// The text box holds emoji as single private-use code points (core/emoji.h), so each one draws as one
+// picture and Backspace removes it whole; promptSubmit() turns them back into real emoji.
+static lv_obj_t *emojiPanel, *emojiTabs, *emojiScroll, *emojiGrid;
+static int emojiCat = 0;
+static std::vector<std::string> emojiTabText, emojiGridText;
+static std::vector<const char *> emojiTabMap, emojiGridMap;
+static std::vector<uint16_t> emojiGridIdx;
+static constexpr int EMOJI_COLS = 14;
+static void emojiShowCat(int c) {
+  const auto &cats = st::emoji::categories();
+  if (cats.empty()) return;
+  emojiCat = std::max(0, std::min(c, (int)cats.size() - 1));
+  lv_buttonmatrix_set_button_ctrl_all(emojiTabs, LV_BUTTONMATRIX_CTRL_CHECKABLE);
+  lv_buttonmatrix_set_one_checked(emojiTabs, true);
+  lv_buttonmatrix_set_button_ctrl(emojiTabs, emojiCat, LV_BUTTONMATRIX_CTRL_CHECKED);
+  const auto &items = cats[emojiCat].items;
+  emojiGridText.clear();
+  emojiGridMap.clear();
+  emojiGridIdx.assign(items.begin(), items.end());
+  emojiGridText.reserve(items.size());
+  for (uint16_t e : items) emojiGridText.push_back(st::emoji::glyph(e));
+  for (size_t i = 0; i < emojiGridText.size(); i++) {
+    if (i && i % EMOJI_COLS == 0) emojiGridMap.push_back("\n");
+    emojiGridMap.push_back(emojiGridText[i].c_str());
+  }
+  size_t rows = (items.size() + EMOJI_COLS - 1) / EMOJI_COLS;
+  for (size_t k = items.size(); k < rows * EMOJI_COLS; k++) emojiGridMap.push_back(" ");  // keep the last row's cells square
+  emojiGridMap.push_back("");
+  lv_buttonmatrix_set_map(emojiGrid, emojiGridMap.data());
+  for (size_t k = items.size(); k < rows * EMOJI_COLS; k++) lv_buttonmatrix_set_button_ctrl(emojiGrid, (uint32_t)k, LV_BUTTONMATRIX_CTRL_DISABLED);
+  lv_obj_set_height(emojiGrid, (int32_t)rows * 50 + 8);
+  lv_obj_scroll_to_y(emojiScroll, 0, LV_ANIM_OFF);
+}
+static void emojiPicker(bool show) {
+  if (show && st::emoji::categories().empty()) return;
+  hide(emojiPanel, !show);
+  hide(promptKb, show);
+  if (show) emojiShowCat(emojiCat);
+}
+static void buildEmojiPicker(lv_obj_t *parent) {
+  emojiPanel = mkBox(parent, C_PANEL);
+  lv_obj_set_size(emojiPanel, SCR_W, 276);
+  lv_obj_align(emojiPanel, LV_ALIGN_BOTTOM_MID, 0, 0);
+  const auto &cats = st::emoji::categories();
+  for (auto &c : cats) emojiTabText.push_back(c.items.empty() ? std::string("?") : st::emoji::glyph(c.items[0]));
+  for (auto &t : emojiTabText) emojiTabMap.push_back(t.c_str());
+  emojiTabMap.push_back("ABC");
+  emojiTabMap.push_back(LV_SYMBOL_BACKSPACE);
+  emojiTabMap.push_back("");
+  emojiTabs = lv_buttonmatrix_create(emojiPanel);
+  lv_buttonmatrix_set_map(emojiTabs, emojiTabMap.data());
+  lv_obj_set_size(emojiTabs, SCR_W, 52);
+  lv_obj_set_pos(emojiTabs, 0, 0);
+  lv_obj_set_style_text_font(emojiTabs, &mt_font_24, 0);
+  lv_obj_set_style_pad_all(emojiTabs, 4, 0);
+  lv_obj_set_style_pad_gap(emojiTabs, 4, 0);
+  lv_obj_set_style_bg_color(emojiTabs, lv_color_hex(C_PANEL), 0);
+  lv_obj_set_style_border_width(emojiTabs, 0, 0);
+  lv_obj_set_style_bg_color(emojiTabs, lv_color_hex(C_BTN), LV_PART_ITEMS);
+  lv_obj_set_style_text_color(emojiTabs, lv_color_hex(C_TEXT), LV_PART_ITEMS);
+  lv_obj_set_style_bg_color(emojiTabs, lv_color_hex(C_ACC), (lv_style_selector_t)LV_PART_ITEMS | LV_STATE_CHECKED);
+  lv_obj_set_style_text_color(emojiTabs, lv_color_hex(T.onAcc), (lv_style_selector_t)LV_PART_ITEMS | LV_STATE_CHECKED);
+  lv_obj_add_event_cb(emojiTabs, [](lv_event_t *) {
+    uint32_t b = lv_buttonmatrix_get_selected_button(emojiTabs);
+    int nc = (int)st::emoji::categories().size();
+    if (b == LV_BUTTONMATRIX_BUTTON_NONE) return;
+    if ((int)b < nc) emojiShowCat((int)b);
+    else if ((int)b == nc) emojiPicker(false);
+    else lv_textarea_delete_char(promptTa);
+  }, LV_EVENT_VALUE_CHANGED, nullptr);
+  emojiScroll = mkBox(emojiPanel, C_PANEL);
+  lv_obj_set_pos(emojiScroll, 0, 54);
+  lv_obj_set_size(emojiScroll, SCR_W, 276 - 54);
+  lv_obj_add_flag(emojiScroll, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scroll_dir(emojiScroll, LV_DIR_VER);
+  emojiGrid = lv_buttonmatrix_create(emojiScroll);
+  lv_obj_set_width(emojiGrid, SCR_W - 8);
+  lv_obj_set_pos(emojiGrid, 4, 0);
+  lv_obj_remove_flag(emojiGrid, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_flag(emojiGrid, LV_OBJ_FLAG_SCROLL_CHAIN_VER);
+  lv_obj_set_style_text_font(emojiGrid, &mt_font_28, 0);
+  lv_obj_set_style_pad_all(emojiGrid, 2, 0);
+  lv_obj_set_style_pad_gap(emojiGrid, 2, 0);
+  lv_obj_set_style_bg_opa(emojiGrid, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_border_width(emojiGrid, 0, 0);
+  lv_obj_set_style_bg_opa(emojiGrid, LV_OPA_TRANSP, LV_PART_ITEMS);
+  lv_obj_set_style_shadow_width(emojiGrid, 0, LV_PART_ITEMS);
+  lv_obj_set_style_bg_opa(emojiGrid, LV_OPA_COVER, (lv_style_selector_t)LV_PART_ITEMS | LV_STATE_PRESSED);
+  lv_obj_set_style_bg_color(emojiGrid, lv_color_hex(C_BTN), (lv_style_selector_t)LV_PART_ITEMS | LV_STATE_PRESSED);
+  lv_obj_add_event_cb(emojiGrid, [](lv_event_t *) {
+    uint32_t b = lv_buttonmatrix_get_selected_button(emojiGrid);
+    if (b == LV_BUTTONMATRIX_BUTTON_NONE || b >= emojiGridIdx.size()) return;
+    lv_textarea_add_text(promptTa, st::emoji::glyph(emojiGridIdx[b]).c_str());
+  }, LV_EVENT_VALUE_CHANGED, nullptr);
+  hide(emojiPanel, true);
+}
+
+static void promptClose() {
+  hide(promptPanel, true);
+  emojiPicker(false);
+}
 static void promptSubmit() {
-  std::string t = lv_textarea_get_text(promptTa);
+  std::string t = st::emoji::decode(lv_textarea_get_text(promptTa));  // pictures back to real emoji
   if (promptCb && !promptCb(t)) return;  // callback can refuse (stays open)
   promptClose();
 }
@@ -193,12 +296,14 @@ static void prompt(const std::string &title, const std::string &hint, const std:
   lv_label_set_text(promptTitle, title.c_str());
   lv_label_set_text(promptHint, hint.c_str());
   lv_textarea_set_max_length(promptTa, maxLen);
-  lv_textarea_set_text(promptTa, initial.c_str());
+  lv_textarea_set_text(promptTa, st::emoji::encode(initial).c_str());
+  emojiPicker(false);
+  hide(promptEmoji, maxLen < 8 || !st::emoji::ready());  // no emoji in PINs and codes
   setBtnText(promptOk, okLabel);
   promptCb = std::move(cb);
   lv_obj_clean(promptChips);
   for (auto &c : chips) {
-    lv_obj_t *b = mkBtn(promptChips, c.c_str(), [](lv_event_t *e) {
+    lv_obj_t *b = mkBtn(promptChips, st::emoji::encode(c).c_str(), [](lv_event_t *e) {
       lv_obj_t *btn = (lv_obj_t *)lv_event_get_current_target(e);
       std::string t = lv_label_get_text(lv_obj_get_child(btn, 0));
       std::string cur = lv_textarea_get_text(promptTa);
@@ -259,7 +364,11 @@ static void buildOverlays(lv_obj_t *scr) {
   lv_obj_set_size(cancel, 128, 66);
   promptChips = mkBox(promptPanel, C_BG);
   lv_obj_set_pos(promptChips, 10, 156);
-  lv_obj_set_size(promptChips, 780, 40);
+  lv_obj_set_size(promptChips, 714, 40);
+  promptEmoji = mkBtn(promptPanel, st::emoji::ready() ? st::emoji::glyph(std::max(0, st::emoji::single(0x1F600))).c_str() : ":)",
+                      [](lv_event_t *) { emojiPicker(lv_obj_has_flag(emojiPanel, LV_OBJ_FLAG_HIDDEN)); }, nullptr, C_PANEL, C_TEXT, &mt_font_24);
+  lv_obj_set_pos(promptEmoji, 730, 154);
+  lv_obj_set_size(promptEmoji, 60, 44);
   lv_obj_add_flag(promptChips, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_scroll_dir(promptChips, LV_DIR_HOR);
   lv_obj_set_scrollbar_mode(promptChips, LV_SCROLLBAR_MODE_OFF);
@@ -273,6 +382,7 @@ static void buildOverlays(lv_obj_t *scr) {
   lv_obj_set_style_text_font(promptKb, F18, 0);
   lv_obj_add_event_cb(promptKb, [](lv_event_t *) { promptSubmit(); }, LV_EVENT_READY, nullptr);
   lv_obj_add_event_cb(promptKb, [](lv_event_t *) { promptClose(); }, LV_EVENT_CANCEL, nullptr);
+  buildEmojiPicker(promptPanel);
   hide(promptPanel, true);
 
   // modal dialog
@@ -454,6 +564,10 @@ static void openComposeWith(const std::string &initial) {
   prompt((c->isChannel ? "Message to " : "Private message to ") + c->title,
          c->isChannel ? "Everyone on this channel can read it. Max 140 characters." : "Only " + c->title + " can read it. Max 140 characters.", initial,
          140, LV_SYMBOL_UPLOAD " Send", [id](const std::string &t) {
+           if (t.size() > 150) {  // emoji are several bytes each on the air
+             radioToast(false, "Too long to send: emoji count as several characters. Shorten it a little.");
+             return false;
+           }
            sendTo(id, t);
            return true;
          }, chips);
@@ -2157,6 +2271,20 @@ static void renderMyRadio() {
 
   // bluetooth + maintenance
   lv_obj_t *bt = mkCard(myRoot, CW - 20);
+#ifdef MESHTOP_INTERNAL_RADIO
+  cardHeader(bt, "Built-in radio");
+  wrapLabel(bt, F12, C_DIM,
+            "The radio is the LoRa module inside this panel. The MeshCore phone app can't connect to it. Turning it off here only "
+            "disconnects the screen: the radio keeps relaying and holds your messages until you turn it back on.");
+  lv_obj_t *br = mkRow(bt);
+  lv_obj_t *b2 = mkBtn(br, LV_SYMBOL_REFRESH "  Restart panel", [](lv_event_t *) {
+    modal("Restart the panel?", "The radio is built in, so the whole panel restarts. It takes about 20 seconds.", "Restart", [] { R()->reboot(); });
+  }, nullptr, C_BTN, C_TEXT, F14);
+  lv_obj_set_height(b2, 42);
+  lv_obj_t *b3 = mkBtn(br, LV_SYMBOL_POWER "  Radio off", [](lv_event_t *) { P->radioEnable(false); }, nullptr, C_BTN, C_TEXT, F14);
+  lv_obj_set_height(b3, 42);
+}
+#else
   cardHeader(bt, "Bluetooth and radio");
   wrapLabel(bt, F12, C_DIM,
             "The radio takes one Bluetooth connection at a time. To use the MeshCore phone app instead, tap Disconnect here first.");
@@ -2183,6 +2311,7 @@ static void renderMyRadio() {
   }, nullptr, C_BTN, 0xFF7A59, F14);
   lv_obj_set_height(b4, 42);
 }
+#endif
 
 // ================================================================ setup wizard (first connect)
 static lv_obj_t *wiz, *wizBody, *wizDots, *wizBack, *wizNext;
@@ -2243,7 +2372,7 @@ static void wizRender() {
   setBtnText(wizNext, wizStep == WIZ_STEPS - 1 ? "Finish  " LV_SYMBOL_OK : "Next  " LV_SYMBOL_RIGHT);
   switch (wizStep) {
     case 0:
-      mkLabel(wizBody, &lv_font_montserrat_28, C_TEXT, "Your radio is connected!");
+      mkLabel(wizBody, &mt_font_28, C_TEXT, "Your radio is connected!");
       wrapLabel(wizBody, F18, C_DIM, "MESHtop is talking to " + (r->devName.empty() ? std::string("your radio") : r->devName) +
                                          ". Let's get you on the mesh in four quick steps: your name, your region, location, and channels.");
       wrapLabel(wizBody, F14, C_DIM2, "You can change all of this later under MESH > MY RADIO.");
@@ -2251,7 +2380,7 @@ static void wizRender() {
     case 1: {
       mkLabel(wizBody, F24, C_TEXT, "1.  Your name on the mesh");
       wrapLabel(wizBody, F16, C_DIM, "This is what other people see next to your messages.");
-      mkLabel(wizBody, &lv_font_montserrat_28, C_ACC, r->selfName.empty() ? "(no name yet)" : r->selfName.c_str());
+      mkLabel(wizBody, &mt_font_28, C_ACC, r->selfName.empty() ? "(no name yet)" : r->selfName.c_str());
       lv_obj_t *b = mkBtn(wizBody, LV_SYMBOL_EDIT "  Change name", [](lv_event_t *) {
         prompt("Your name on the mesh", "Keep it short, like DudeTested or KD9XYZ Desk.", R()->selfName, 31, "Save", [](const std::string &t) {
           if (t.empty()) return false;
@@ -2374,7 +2503,12 @@ void radioBuild(lv_obj_t *s, lv_obj_t *scr) {
   lv_obj_set_style_pad_row(offPanel, 12, 0);
   offTitle = mkLabel(offPanel, F24, C_TEXT, "");
   offText = wrapLabel(offPanel, F16, C_DIM, "");
-  offBtn = mkBtn(offPanel, LV_SYMBOL_BLUETOOTH "  Find my radio", [](lv_event_t *) { P->radioEnable(true); }, nullptr, C_ACC, T.onAcc, F18);
+#ifdef MESHTOP_INTERNAL_RADIO
+  offBtn = mkBtn(offPanel, LV_SYMBOL_POWER "  Turn the radio on",
+#else
+  offBtn = mkBtn(offPanel, LV_SYMBOL_BLUETOOTH "  Find my radio",
+#endif
+                  [](lv_event_t *) { P->radioEnable(true); }, nullptr, C_ACC, T.onAcc, F18);
   lv_obj_set_size(offBtn, 260, 54);
   offPinBtn = mkBtn(offPanel, LV_SYMBOL_EDIT "  Change PIN", [](lv_event_t *) { askRadioPin(); }, nullptr, C_PANEL, C_TEXT, F18);
   lv_obj_set_size(offPinBtn, 220, 54);
@@ -2399,6 +2533,22 @@ static void renderRail() {
   bool showOff = !on || s != R_READY;
   hide(offPanel, !showOff);
   if (showOff) {
+#ifdef MESHTOP_INTERNAL_RADIO
+    if (!on) {
+      lv_label_set_text(offTitle, "Talk on the mesh from your desk");
+      lv_label_set_text(offText,
+                        "This panel has its own MeshCore radio: the LoRa module in the wireless module slot.\n\n"
+                        "1.  Fit the SX1262 module with its antenna attached. Never run the radio without its antenna.\n"
+                        "2.  Set the switches on the back to WM (S1 = 0, S0 = 1).\n"
+                        "3.  Tap Turn the radio on.");
+      hide(offBtn, false);
+    } else {
+      lv_label_set_text(offTitle, s == R_ERROR ? "The built-in radio didn't start" : "Starting the built-in radio...");
+      lv_label_set_text(offText, (r ? r->status : std::string("Starting the built-in radio...")).c_str());
+      hide(offBtn, true);
+    }
+    hide(offPinBtn, true);
+#else
     if (!on) {
       lv_label_set_text(offTitle, "Talk on the mesh from your desk");
       lv_label_set_text(offText,
@@ -2417,6 +2567,7 @@ static void renderRail() {
       hide(offBtn, true);
     }
     hide(offPinBtn, !on);
+#endif
     // a failed pairing almost always means the PIN: ask for it once per failure
     static bool askedForThisFailure = false;
     bool pinFail = on && s == R_ERROR && r && r->status.find("PIN") != std::string::npos;
@@ -2435,6 +2586,15 @@ void radioDirty() {
 }
 void radioToastCb(bool ok, const std::string &t) { radioToast(ok, t); }
 void focusResultForTest(int which) { focusOn(which); }
+void emojiPickerForTest(bool close) {
+  if (close) {
+    promptClose();
+    return;
+  }
+  openComposeWith("Heading up the ridge ");
+  emojiPicker(true);
+  lv_textarea_add_text(promptTa, st::emoji::glyph(std::max(0, st::emoji::single(0x1F304))).c_str());
+}
 void selectPersonForTest(const std::string &key) {
   showSection(SEC_PEOPLE);
   selKey = key;

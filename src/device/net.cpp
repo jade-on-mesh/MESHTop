@@ -735,7 +735,48 @@ static void sdFindPacks() {
     }
   }
 }
+#ifdef MESHTOP_INTERNAL_RADIO
+// crowpanel7_lora build: the LoRa module uses the card's SPI pins (the switches on the back are on WM), so
+// there is no card. One map pack can live in the panel's own flash instead, in the "maps" partition
+// (partitions_lora.csv), written there with esptool: see GUIDE.md, "Maps in the panel's memory".
+#include <esp_partition.h>
+static void flashMapsBegin() {
+  const esp_partition_t *part = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_ANY, "maps");
+  std::string info;
+  if (!part) {
+    info = "No map storage in this install. Flash the full install (address 0x0) once.";
+  } else {
+    auto *pm = new st::PmTiles();
+    pm->name = "built-in";
+    pm->read = [part](uint64_t off, uint32_t len, uint8_t *dst) {
+      if (off + len > part->size) return false;
+      return esp_partition_read(part, (size_t)off, dst, len) == ESP_OK;
+    };
+    if (pm->open()) {
+      packs.push_back(pm);
+      char b[160];
+      snprintf(b, sizeof b, "Built-in map pack (zoom %d-%d, %llu tiles, %.1f of %.1f MB)", pm->minZoom, pm->maxZoom,
+               (unsigned long long)pm->tiles, pm->bytes / 1048576.0, part->size / 1048576.0);
+      info = b;
+      Serial.printf("[maps] %s\n", b);
+    } else {
+      delete pm;
+      char b[160];
+      snprintf(b, sizeof b, "No map pack in the panel's memory yet (%.1f MB free for one). Maps load from the internet.",
+               part->size / 1048576.0);
+      info = b;
+    }
+  }
+  std::lock_guard<std::mutex> g(sdInfoMtx);
+  sdInfo = info;
+}
+#endif
+
 static void sdBegin() {
+#ifdef MESHTOP_INTERNAL_RADIO
+  flashMapsBegin();
+  return;
+#endif
   // CrowPanel Advance 7" microSD: SCK 5, MISO 4, MOSI 6, CS 0 (Elecrow lesson 4). On V1.3 and later the
   // card only works with the switches on the back set to TF card (S1 = 1, S0 = 1).
   if (!sdSpi.begin(5, 4, 6, 0)) return;
@@ -883,12 +924,12 @@ static uint16_t *decodeTile(const std::vector<uint8_t> &data, bool invert) {
 
 // A tile from the card: packs, then the shared folders (WadaMesh's order: JPEG before PNG in /tiles)
 static bool sdTile(int z, int x, int y, std::vector<uint8_t> &out, const char *&from) {
-  if (!sdOk) return false;
-  for (auto *pm : packs)
+  for (auto *pm : packs)  // card packs, or the built-in pack in the crowpanel7_lora build
     if (pm->get(z, (uint32_t)x, (uint32_t)y, out)) {
       from = "pack";
       return true;
     }
+  if (!sdOk) return false;
   char p[64];
   if (hasMapsOsm) {
     snprintf(p, sizeof p, "/maps/osm/%d/%d/%d.png", z, x, y);
@@ -1028,7 +1069,7 @@ static void cardTask(void *) {
     std::vector<uint8_t> png;
     const char *from = "SD";
     bool invert = false;
-    if (sdOk && cardTile(*r, png, from, invert)) {
+    if ((sdOk || !packs.empty()) && cardTile(*r, png, from, invert)) {
       finishTile(*r, png, true, from, invert, -1, false);
       delete r;
     } else {

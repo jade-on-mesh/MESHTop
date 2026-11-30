@@ -1,5 +1,7 @@
 # Name,   Type, SubType, Offset,   Size
+#  emoji: the colour emoji pack (data/emoji.bin), part of the FULL install (tools/emoji_flash.py)
 nvs,      data, nvs,     0x9000,   0x6000,
 phy_init, data, phy,     0xf000,   0x1000,
 factory,  app,  factory, 0x10000,  0x600000,
-storage,  data, spiffs,  0x610000, 0x9F0000,
+emoji,    data, 0x41,    0x610000, 0x340000,
+storage,  data, spiffs,  0x950000, 0x6B0000,

@@ -1,0 +1,50 @@
+{
+  "name": "MeshCoreEmbedded",
+  "version": "1.18.0",
+  "description": "MeshCore's companion radio (third_party/MeshCore, a git submodule), built into the panel for the crowpanel7_lora build. Only the pieces a companion needs: no Bluetooth server, displays or sensors.",
+  "license": "MIT",
+  "frameworks": "arduino",
+  "platforms": "espressif32",
+  "dependencies": [
+    {
+      "name": "RadioLib",
+      "version": "https://github.com/jgromes/RadioLib.git#6d8934836678d8894e3d556550475b37dce3e2b6"
+    },
+    {
+      "owner": "rweather",
+      "name": "Crypto",
+      "version": "^0.4.0"
+    },
+    {
+      "owner": "adafruit",
+      "name": "RTClib",
+      "version": "^2.1.3"
+    },
+    {
+      "owner": "electroniccats",
+      "name": "CayenneLPP",
+      "version": "1.6.1"
+    },
+    {
+      "owner": "densaugeo",
+      "name": "base64",
+      "version": "~1.4.0"
+    }
+  ],
+  "build": {
+    "srcDir": "../MeshCore",
+    "includeDir": "../MeshCore/src",
+    "srcFilter": [
+      "+<src/*.cpp>",
+      "+<src/helpers/*.cpp>",
+      "-<src/helpers/AutoDiscoverRTCClock.cpp>",
+      "-<src/helpers/RTC_RX8130CE.cpp>",
+      "-<src/helpers/NRF52Board.cpp>",
+      "+<src/helpers/radiolib/*.cpp>",
+      "+<examples/companion_radio/MyMesh.cpp>",
+      "+<examples/companion_radio/DataStore.cpp>",
+      "+<lib/ed25519/*.c>"
+    ],
+    "libLDFMode": "deep+"
+  }
+}

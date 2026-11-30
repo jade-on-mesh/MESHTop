@@ -54,6 +54,10 @@ commission at no extra cost to you, which helps me eat and keeps MESHtop free.*
     case's radio pod.
 
   Without a radio, MESHtop still shows CoreScope's map and channels.
+- **Or the radio built in**: Elecrow's SX1262 LoRa module in the panel's wireless module slot, with the
+  **LORA** install (`pio run -e crowpanel7_lora`). MESHtop then runs MeshCore's companion radio itself. The
+  module uses the memory card's wiring, so one small map pack lives in the panel's memory instead. See the
+  [guide](GUIDE.md#or-the-radio-built-into-the-panel-lora-install).
 - **Optional microSD card** (FAT32 or exFAT) for offline maps.
 - **Optional case**: STEP files in [`case/`](case); printable STL files on Printables (link in the release
   notes). Print settings and assembly are in the [guide](GUIDE.md).
@@ -101,6 +105,22 @@ with this project's settings, and `tools/fatfs_exfat.py` switches on exFAT in Fa
 
 Outputs in `.pio/build/crowpanel7/`: `firmware.bin` (the UPDATE file, at 0x10000) and `firmware.factory.bin`
 (the FULL install, at 0x0).
+
+Colour emoji: `data/emoji.bin` (Twemoji, 4,009 pictures, 32 px) lives in its own `emoji` partition.
+`tools/emoji_flash.py` adds it to `firmware.factory.bin` and to `-t upload`; `firmware.bin` leaves it alone.
+`tools/emoji/make_emoji_pack.py` rebuilds it (instructions at the top of the script). `src/core/emoji.cpp`
+turns each emoji sequence into one private-use code point for LVGL; `src/ui/emoji_font.cpp` draws them as
+an image-font fallback on every UI font (`mt_font_NN` instead of `lv_font_montserrat_NN`).
+
+The built-in radio (LORA) install builds MeshCore's companion radio from the `third_party/MeshCore` submodule:
+
+    git submodule update --init            # once, after cloning
+    pio run -e crowpanel7_lora             # outputs in .pio/build/crowpanel7_lora/
+
+It uses `partitions_lora.csv` (app, MeshCore's SPIFFS, the emoji pack, and a 9.1 MB `maps` partition at
+0x6D0000 for one `.pmtiles` pack), leaves out `ble_radio.cpp` and NimBLE, and builds `src/device/lora_radio.cpp` instead: the same
+`bleradio` interface, backed by MeshCore running on its own task. Radio pins and first-boot radio settings are
+build flags in that env.
 
 Tests:
 - Simulator (Linux, demo mode, fake MeshCore radio; uses the LVGL that `pio run` or `pio pkg install -e crowpanel7`

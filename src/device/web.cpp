@@ -155,6 +155,9 @@ static void handleRoot() {
   h += text("keywords", "Keyword alerts", s.keywords, "Comma separated words to watch for in channel messages.");
   h += check("alnew", "Alert on new nodes inside the radius", s.alertNewNodes);
   h += check("sound", "Beep on alerts", s.alertSound);
+#ifdef MESHTOP_INTERNAL_RADIO
+  h += "<h2>YOUR RADIO</h2><p class=h>This panel has its own MeshCore radio: the SX1262 LoRa module in the wireless module slot, with the switches on the back set to WM (S1 = 0, S0 = 1). Turn it on or off with the data source above. Frequency, power and the rest are on the panel's RADIO page. The MeshCore phone app can't connect to the built-in radio, and with no memory card, chats are kept only while the panel is on.</p>";
+#else
   h += "<h2>YOUR RADIO</h2><p class=h>Send and receive on the mesh through your own MeshCore companion radio (e.g. XIAO nRF52840 + Wio-SX1262 with Companion Radio BLE firmware). Turn it on or off with the data source above. Disconnect the phone app from it first.</p>";
   h += text("rname", "Radio name (optional)", s.radioName, "Part of the Bluetooth name, e.g. MeshCore-DudeXIAO. Empty = nearest MeshCore radio.");
   h += numF("rpin", "Radio Bluetooth PIN", s.radioPin, 0, 999999, "MeshCore default is 123456.");
@@ -162,6 +165,7 @@ static void handleRoot() {
   h += "<p class=h>Messages you send and receive on MESHtop are saved on the memory card, so they're still there after a restart. Read them on the <a href=/messages>Messages page</a>.</p>";
   h += check("phone", "Leave messages for my phone", s.phoneMode);
   h += "<p class=h>Messages stay waiting on your radio, so the MeshCore phone app still gets them. MESHtop shows channel messages from what your radio hears; direct messages only reach the phone app. Messages you send from MESHtop never appear in the phone app.</p>";
+#endif
   h += "<h2>DISPLAY</h2>";
   h += numF("bright", "Brightness (%)", c.brightness, 10, 100);
   h += numF("ambient", "Go back to the map when untouched for (minutes, 0 = never)", s.idleMin, 0, 240);

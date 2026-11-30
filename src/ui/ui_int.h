@@ -4,6 +4,7 @@
 #include <string>
 
 #include "lvgl.h"
+#include "emoji_font.h"
 #include "core/companion.h"
 #include "ui.h"
 
@@ -46,7 +47,7 @@ extern int curScreen;
 lv_obj_t *mkLabel(lv_obj_t *parent, const lv_font_t *f, uint32_t color, const char *txt = "");
 lv_obj_t *mkBox(lv_obj_t *parent, uint32_t bg, lv_opa_t opa = LV_OPA_COVER);
 lv_obj_t *mkBtn(lv_obj_t *parent, const char *txt, lv_event_cb_t cb, void *ud = nullptr, uint32_t bg = C_BTN,
-                uint32_t fg = C_TEXT, const lv_font_t *f = &lv_font_montserrat_16);
+                uint32_t fg = C_TEXT, const lv_font_t *f = &mt_font_16);
 void setBtnText(lv_obj_t *btn, const char *txt);
 void oneLine(lv_obj_t *label);  // truncate with ... on a single line
 void setBtnColors(lv_obj_t *btn, uint32_t bg, uint32_t fg);

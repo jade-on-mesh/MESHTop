@@ -7,6 +7,7 @@
 #include <WiFi.h>
 #include <esp_heap_caps.h>
 #include <Preferences.h>
+#include <esp_partition.h>
 #include <esp_random.h>
 #include <lvgl.h>
 #include <sys/time.h>
@@ -19,6 +20,7 @@
 #include "core/model.h"
 #include "core/companion.h"
 #include "core/chatlog.h"
+#include "core/emoji.h"
 #include "device/ble_radio.h"
 #include "device/board.h"
 #include "device/net.h"
@@ -675,6 +677,15 @@ void setup() {
 
   net::start(dcfg);  // before the UI: the map asks for tiles while it is being built
   sendConfig();
+  // colour emoji from the "emoji" partition (the FULL install writes it; tools/emoji_flash.py)
+  if (const esp_partition_t *ep = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_ANY, "emoji")) {
+    bool ok = st::emoji::load([ep](uint32_t off, uint32_t len, uint8_t *dst) {
+      return off + len <= ep->size && esp_partition_read(ep, off, dst, len) == ESP_OK;
+    });
+    Serial.printf("[emoji] %s (%d)\n", ok ? "pack loaded" : "no pack in the emoji partition: install the FULL file", st::emoji::count());
+  } else {
+    Serial.println("[emoji] no emoji partition: install the FULL file once for colour emoji");
+  }
   ui::begin(&model, &plat);
   plat.setBacklight(100);
 }

@@ -1,14 +1,20 @@
 // Make mesh message text displayable with the panel's fonts (basic Latin only):
 //  - MeshCore mentions "@[Name]" become "@Name"
-//  - emoji and other symbols the font can't draw are dropped instead of showing as boxes
+//  - emoji the pack knows (core/emoji.h) become one drawable private-use code point each; other symbols the
+//    font can't draw are dropped instead of showing as boxes
 //  - common typographic characters and accented letters get plain equivalents
 #pragma once
 #include <cstdint>
 #include <string>
 
+#include "emoji.h"
+
 namespace st {
 
-inline std::string displayText(const std::string &in) {
+inline std::string displayTextRaw(const std::string &in);
+inline std::string displayText(const std::string &in) { return displayTextRaw(emoji::encode(in)); }
+
+inline std::string displayTextRaw(const std::string &in) {
   std::string out;
   out.reserve(in.size());
   size_t i = 0, n = in.size();
@@ -19,7 +25,7 @@ inline std::string displayText(const std::string &in) {
       size_t close = in.find(']', i + 2);
       if (close != std::string::npos && close - i < 40) {
         out += '@';
-        out += displayText(in.substr(i + 2, close - i - 2));
+        out += displayTextRaw(in.substr(i + 2, close - i - 2));
         i = close + 1;
         continue;
       }
@@ -39,6 +45,10 @@ inline std::string displayText(const std::string &in) {
     cp = c & (0xFF >> (len + 1));
     for (int k = 1; k < len; k++) cp = (cp << 6) | ((unsigned char)in[i + k] & 0x3F);
     i += len;
+    if (cp >= emoji::PUA && cp <= emoji::PUA_END) {  // an emoji picture (emoji::encode)
+      out.append(in, i - len, len);
+      continue;
+    }
     const char *rep = nullptr;
     switch (cp) {
       case 0x2018: case 0x2019: case 0x201B: case 0x2032: rep = "'"; break;

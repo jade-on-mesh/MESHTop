@@ -1,0 +1,8 @@
+.pio/
+.dummy/
+managed_components/
+sdkconfig.*
+dependencies.lock
+sdkconfig.defaults
+sim/build/
+sim/out/

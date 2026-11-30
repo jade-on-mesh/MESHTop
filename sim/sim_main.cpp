@@ -15,6 +15,8 @@
 #include "app/platform.h"
 #include "core/companion.h"
 #include "core/chatlog.h"
+#include "core/emoji.h"
+#include "core/textfix.h"
 #include "core/sha256.h"
 #include "core/model.h"
 #include <deque>
@@ -461,6 +463,48 @@ int main(int argc, char **argv) {
   queueChannelMsg(0, "KD9XYZ Mobile: Anyone on the mesh tonight?", 26, 2);
   queueChannelMsg(0, "N0CALL Base: Loud and clear from Naperville", 18, 3);
   queueChannelMsg(1, "Ridge-RPT: Repeater maintenance Saturday 9am", 30, 1);
+  // colour emoji: a flag, a skin tone, a ZWJ family, a keycap, a text-style heart with U+FE0F
+  queueChannelMsg(0, "Cascadia Desk: Sunset from the ridge \xF0\x9F\x8C\x84\xF0\x9F\x94\xA5 "
+                     "\xF0\x9F\x91\x8D\xF0\x9F\x8F\xBD \xF0\x9F\x87\xBA\xF0\x9F\x87\xB8 "
+                     "\xF0\x9F\x91\xA8\xE2\x80\x8D\xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x91\xA7 "
+                     "#\xEF\xB8\x8F\xE2\x83\xA3 \xE2\x9D\xA4\xEF\xB8\x8F", 22, 2);
+  {
+    FILE *f = fopen("data/emoji.bin", "rb");
+    std::vector<uint8_t> pack;
+    if (f) {
+      fseek(f, 0, SEEK_END);
+      pack.resize(ftell(f));
+      fseek(f, 0, SEEK_SET);
+      if (fread(pack.data(), 1, pack.size(), f) != pack.size()) pack.clear();
+      fclose(f);
+    }
+    static std::vector<uint8_t> keep;
+    keep.swap(pack);
+    bool ok = st::emoji::load([](uint32_t off, uint32_t len, uint8_t *dst) {
+      if ((size_t)off + len > keep.size()) return false;
+      memcpy(dst, keep.data() + off, len);
+      return true;
+    });
+    check(ok && st::emoji::count() > 3000, "emoji pack loads");
+    auto glyphs = [](const std::string &s) {  // code points in the encoded text
+      std::string e = st::emoji::encode(s);
+      int n = 0;
+      for (size_t i = 0; i < e.size();) n += (st::emoji::nextCp(e, i), 1);
+      return n;
+    };
+    std::string family = "\xF0\x9F\x91\xA8\xE2\x80\x8D\xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x91\xA7";
+    std::string flag = "\xF0\x9F\x87\xBA\xF0\x9F\x87\xB8", thumb = "\xF0\x9F\x91\x8D\xF0\x9F\x8F\xBD";
+    std::string keycap = "#\xEF\xB8\x8F\xE2\x83\xA3", heart = "\xE2\x9D\xA4\xEF\xB8\x8F";
+    check(glyphs(family) == 1 && glyphs(flag) == 1 && glyphs(thumb) == 1 && glyphs(keycap) == 1 && glyphs(heart) == 1,
+          "emoji sequences (ZWJ family, flag, skin tone, keycap, heart) are one picture each");
+    std::string mixed = "Hi " + family + " #5 and 42 " + flag + "!";
+    check(st::emoji::decode(st::emoji::encode(mixed)) == "Hi " + family + " #5 and 42 " + flag + "!", "emoji encode/decode round trip");
+    check(st::emoji::encode("plain #1 text (c) 2026") == "plain #1 text (c) 2026", "plain text and digits are left alone");
+    check(st::displayText("@[Desk " + flag + "] hi " + heart).find("Desk") != std::string::npos &&
+              glyphs(st::displayText(heart)) == 1,
+          "displayText keeps emoji");
+    check(st::emoji::categories().size() == 9 && !st::emoji::categories()[0].items.empty(), "emoji picker categories");
+  }
   ui::begin(&model, &plat);
   radio.setState(st::R_CONNECTING, "Connecting to MeshCore-DudeXIAO...");
   radio.connected();
@@ -540,6 +584,14 @@ int main(int argc, char **argv) {
   radio.syncNow();
   run(10500);  // let the alert banner time out
   shot("15-mesh-chats");
+  ui::radioOpenConvFor("c:0");
+  run(600);
+  shot("15b-mesh-emoji");
+  ui::emojiPickerForTest();
+  run(600);
+  shot("15c-emoji-picker");
+  ui::emojiPickerForTest(true);
+  run(300);
   ui::showRadioSection("people");
   run(400);
   radio.requestStatus(radio.contacts[1].key);

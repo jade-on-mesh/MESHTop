@@ -9,7 +9,7 @@ that draws on outside work.
 
 | Project | Licence | How MESHtop uses it |
 |---|---|---|
-| [MeshCore](https://github.com/meshcore-dev/MeshCore) (Scott Powell / ripplebiz and the MeshCore contributors) | MIT | The companion-radio protocol MESHtop speaks over Bluetooth (command and push codes, frame layouts), the hashtag channel-key rule, and the path-length encoding (low 6 bits = hops, top 2 bits = hash size − 1, from `src/Packet.h`). Also the stats request (`CMD_GET_STATS`, v3.0 radio health) and node discovery (`CTL_TYPE_NODE_DISCOVER_REQ` / `_RESP` via `CMD_SEND_CONTROL_DATA` and push `0x8E`, v3.0 "Who can hear me?"). Reference read at commit `75b04ef`. No firmware code is compiled into MESHtop; the protocol client in `src/core/companion.cpp` is our own implementation. |
+| [MeshCore](https://github.com/meshcore-dev/MeshCore) (Scott Powell / ripplebiz and the MeshCore contributors) | MIT | The companion-radio protocol MESHtop speaks over Bluetooth (command and push codes, frame layouts), the hashtag channel-key rule, and the path-length encoding (low 6 bits = hops, top 2 bits = hash size − 1, from `src/Packet.h`). Also the stats request (`CMD_GET_STATS`, v3.0 radio health) and node discovery (`CTL_TYPE_NODE_DISCOVER_REQ` / `_RESP` via `CMD_SEND_CONTROL_DATA` and push `0x8E`, v3.0 "Who can hear me?"). Reference read at commit `75b04ef`. The normal build compiles no MeshCore code: the protocol client in `src/core/companion.cpp` is our own implementation. The **crowpanel7_lora** build compiles MeshCore's companion radio (`examples/companion_radio`, `src/`, `lib/ed25519`) from the `third_party/MeshCore` submodule, pinned at `75b04ef`, unchanged. |
 | [meshcore-open](https://github.com/zjs81/meshcore-open) (zjs81) | MIT | Reference for app behaviour: the radio presets table (USA/Canada, EU/UK, AU, NZ…) and how a companion app counts channel-message repeats from the radio's raw-receive log (`PUSH_CODE_LOG_RX_DATA`). Also the trace-route convention (stored route + target, mirrored back), and the message-route view (v2.1.35): every heard copy kept as a path variant, and repeater IDs resolved by walking the path back from your own location, picking the nearest match for each hop (their `PathHopResolver`). Reference read at commit `34ea0cb`. No Dart code copied. |
 | [CoreScope](https://github.com/Kpa-clawbot/CoreScope) (Kpa-clawbot and contributors), a self-hosted MeshCore network analyzer | GPL-3.0-or-later | Live network data (nodes, observers, packets, channels) read from a CoreScope server's public API and WebSocket feed, over the network. **No CoreScope code is copied or compiled into MESHtop**, so its GPL does not apply to MESHtop's code. Default server: the Chicagoland Mesh instance, `corescope.chicagolandmesh.org`, run by its community; thanks to them, and to every observer operator who feeds it. Point MESHtop at your own area's server in the settings. |
 | WADAMESH | GPL-3.0 | Looked at for ideas only. **No code copied** (GPL is not compatible with shipping inside an MIT project). |
@@ -28,6 +28,8 @@ that draws on outside work.
 | [ESP-IDF](https://github.com/espressif/esp-idf) v5.5 (rebuilt with the settings below; its FatFs with exFAT switched on) | Apache-2.0 (FatFs: ChaN's BSD-style licence) |
 | Montserrat font (as shipped with LVGL) | SIL Open Font License 1.1 |
 
+The **crowpanel7_lora** build also compiles MeshCore's own dependencies: [RadioLib](https://github.com/jgromes/RadioLib) (MIT), [rweather/Crypto](https://github.com/rweather/arduinolibs) (MIT), [Adafruit RTClib](https://github.com/adafruit/RTClib) and Adafruit BusIO (MIT), [CayenneLPP](https://github.com/ElectronicCats/CayenneLPP) (MIT) and [densaugeo/base64](https://github.com/Densaugeo/base64_arduino) (MIT).
+
 ## Data and services
 
 - Map tiles © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL), served by
@@ -42,6 +44,10 @@ that draws on outside work.
 - Place search by [Nominatim](https://nominatim.org/) / OpenStreetMap (usage policy: one request at a time,
   identifying User-Agent).
 
+
+**Emoji.** The colour emoji pictures in `data/emoji.bin` are [Twemoji](https://github.com/jdecked/twemoji) (Copyright Twitter / X and other contributors), licensed [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/); they were resized to 32 px and reduced to 64 colours. Emoji categories and order for the picker come from [iamcal/emoji-data](https://github.com/iamcal/emoji-data) (MIT).
+
+**Hardware.** The SX1262 wireless-module pin map for the CrowPanel Advance 4.3/5/7" slot is the one in Meshtastic's `elecrow_panel` variant (GPL-3.0; only the pin numbers were taken, no code).
 ## Tools mentioned in the install steps (not shipped)
 
 - [esptool-js](https://github.com/espressif/esptool-js) (Espressif, Apache-2.0) and

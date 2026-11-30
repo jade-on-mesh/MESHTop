@@ -319,7 +319,7 @@ static void bake() {
     for (auto &L : labels) {
       const Node &nd = M->nodes[L.idx];
       lv_point_t sz;
-      lv_text_get_size(&sz, nd.name.c_str(), &lv_font_montserrat_12, 0, 0, 400, LV_TEXT_FLAG_NONE);
+      lv_text_get_size(&sz, nd.name.c_str(), &mt_font_12, 0, 0, 400, LV_TEXT_FLAG_NONE);
       lv_area_t a = {L.x + 9, L.y - 8, L.x + 9 + sz.x + 7, L.y + 7};
       lv_draw_rect_dsc_t rd;
       lv_draw_rect_dsc_init(&rd);
@@ -329,7 +329,7 @@ static void bake() {
       lv_draw_rect(&layer, &rd, &a);
       lv_draw_label_dsc_t ld;
       lv_draw_label_dsc_init(&ld);
-      ld.font = &lv_font_montserrat_12;
+      ld.font = &mt_font_12;
       ld.color = lv_color_hex(L.hi ? T.labelHi : T.labelFg);
       ld.text = nd.name.c_str();
       lv_area_t ta = {a.x1 + 4, a.y1 + 1, a.x2, a.y2};
@@ -435,7 +435,7 @@ static void drawPin(lv_layer_t *layer, const lv_area_t &co) {
     const char *txt = known[i]->label.c_str();
     if (!*txt) continue;
     lv_point_t sz;
-    lv_text_get_size(&sz, txt, &lv_font_montserrat_12, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    lv_text_get_size(&sz, txt, &mt_font_12, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
     lv_area_t ta = {(int32_t)at[i].x + 10, (int32_t)at[i].y - 8, (int32_t)at[i].x + 10 + sz.x + 8, (int32_t)at[i].y + 8};
     lv_draw_rect_dsc_t bd;
     lv_draw_rect_dsc_init(&bd);
@@ -445,7 +445,7 @@ static void drawPin(lv_layer_t *layer, const lv_area_t &co) {
     lv_draw_rect(layer, &bd, &ta);
     lv_draw_label_dsc_t ld;
     lv_draw_label_dsc_init(&ld);
-    ld.font = &lv_font_montserrat_12;
+    ld.font = &mt_font_12;
     ld.color = lv_color_hex(C_TEXT);
     ld.text = txt;
     lv_area_t la = {ta.x1 + 4, ta.y1 + 1, ta.x2, ta.y2};
@@ -842,7 +842,7 @@ void mapRenderFeed() {
 
 // ---------------------------------------------------------------- build
 static lv_obj_t *toolBtn(const char *txt, lv_event_cb_t cb) {
-  lv_obj_t *b = mkBtn(tools, txt, cb, nullptr, C_PANEL, C_TEXT, &lv_font_montserrat_24);
+  lv_obj_t *b = mkBtn(tools, txt, cb, nullptr, C_PANEL, C_TEXT, &mt_font_24);
   lv_obj_set_size(b, 52, 52);
   lv_obj_set_style_bg_opa(b, 235, 0);
   lv_obj_set_style_border_width(b, 1, 0);
@@ -890,7 +890,7 @@ void mapCreate(lv_obj_t *scr) {
   lv_obj_set_style_pad_row(feedPanel, 5, 0);
   lv_obj_set_flex_flow(feedPanel, LV_FLEX_FLOW_COLUMN);
   lv_obj_remove_flag(feedPanel, LV_OBJ_FLAG_CLICKABLE);
-  feedEmpty = mkLabel(feedPanel, &lv_font_montserrat_14, C_DIM, "Waiting for traffic...\nStreaks appear as packets are heard.");
+  feedEmpty = mkLabel(feedPanel, &mt_font_14, C_DIM, "Waiting for traffic...\nStreaks appear as packets are heard.");
   lv_obj_set_width(feedEmpty, 216);
   lv_label_set_long_mode(feedEmpty, LV_LABEL_LONG_WRAP);
   for (auto &fr : frows) {
@@ -902,15 +902,15 @@ void mapCreate(lv_obj_t *scr) {
     lv_obj_set_style_border_side(fr.box, LV_BORDER_SIDE_LEFT, 0);
     lv_obj_set_style_border_width(fr.box, 3, 0);
     lv_obj_remove_flag(fr.box, LV_OBJ_FLAG_CLICKABLE);
-    fr.tag = mkLabel(fr.box, &lv_font_montserrat_12, C_ACC);
+    fr.tag = mkLabel(fr.box, &mt_font_12, C_ACC);
     lv_obj_set_pos(fr.tag, 0, 0);
-    fr.ago = mkLabel(fr.box, &lv_font_montserrat_12, C_DIM2);
+    fr.ago = mkLabel(fr.box, &mt_font_12, C_DIM2);
     lv_obj_align(fr.ago, LV_ALIGN_TOP_RIGHT, 0, 0);
-    fr.who = mkLabel(fr.box, &lv_font_montserrat_16, C_TEXT);
+    fr.who = mkLabel(fr.box, &mt_font_16, C_TEXT);
     lv_obj_set_pos(fr.who, 0, 15);
     lv_obj_set_width(fr.who, 200);
     oneLine(fr.who);
-    fr.det = mkLabel(fr.box, &lv_font_montserrat_12, C_DIM);
+    fr.det = mkLabel(fr.box, &mt_font_12, C_DIM);
     lv_obj_set_pos(fr.det, 0, 35);
     lv_obj_set_width(fr.det, 200);
     oneLine(fr.det);
@@ -928,7 +928,7 @@ void mapCreate(lv_obj_t *scr) {
   lv_obj_add_flag(feedTab, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_set_style_bg_color(feedTab, lv_color_hex(T.listPressed), LV_STATE_PRESSED);
   lv_obj_add_event_cb(feedTab, [](lv_event_t *) { toggleTrafficPanel(); }, LV_EVENT_CLICKED, nullptr);
-  lv_obj_t *tabIcon = mkLabel(feedTab, &lv_font_montserrat_16, C_DIM, LV_SYMBOL_LEFT);
+  lv_obj_t *tabIcon = mkLabel(feedTab, &mt_font_16, C_DIM, LV_SYMBOL_LEFT);
   lv_obj_center(tabIcon);
   // folded: one line with the latest packet; tap it to unfold
   feedLine = mkBox(root, C_BG, 225);
@@ -944,12 +944,12 @@ void mapCreate(lv_obj_t *scr) {
   lv_obj_add_flag(feedLine, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_set_style_bg_color(feedLine, lv_color_hex(T.listPressed), LV_STATE_PRESSED);
   lv_obj_add_event_cb(feedLine, [](lv_event_t *) { toggleTrafficPanel(); }, LV_EVENT_CLICKED, nullptr);
-  feedLineTag = mkLabel(feedLine, &lv_font_montserrat_12, C_ACC, "LIVE");
-  feedLineWho = mkLabel(feedLine, &lv_font_montserrat_14, C_TEXT, "");
+  feedLineTag = mkLabel(feedLine, &mt_font_12, C_ACC, "LIVE");
+  feedLineWho = mkLabel(feedLine, &mt_font_14, C_TEXT, "");
   lv_obj_set_flex_grow(feedLineWho, 1);
   oneLine(feedLineWho);
-  feedLineAgo = mkLabel(feedLine, &lv_font_montserrat_12, C_DIM2, "");
-  mkLabel(feedLine, &lv_font_montserrat_14, C_DIM, LV_SYMBOL_RIGHT);
+  feedLineAgo = mkLabel(feedLine, &mt_font_12, C_DIM2, "");
+  mkLabel(feedLine, &mt_font_14, C_DIM, LV_SYMBOL_RIGHT);
   for (lv_obj_t *o : {feedLineTag, feedLineWho, feedLineAgo}) lv_obj_remove_flag(o, LV_OBJ_FLAG_CLICKABLE);
   showFeed();
 
@@ -965,7 +965,7 @@ void mapCreate(lv_obj_t *scr) {
   toolBtn(LV_SYMBOL_GPS, onCenter);
   btnPause = toolBtn(paused ? LV_SYMBOL_PLAY : LV_SYMBOL_PAUSE, onPause);
   themeBtn = toolBtn(dayMode() ? "NIGHT" : "DAY", onThemeBtn);
-  lv_obj_set_style_text_font(lv_obj_get_child(themeBtn, 0), &lv_font_montserrat_12, 0);
+  lv_obj_set_style_text_font(lv_obj_get_child(themeBtn, 0), &mt_font_12, 0);
 
   // legend (bottom-left)
   legend = mkBox(root, C_BG, 225);
@@ -984,11 +984,11 @@ void mapCreate(lv_obj_t *scr) {
     std::string n = groupName(g);
     for (size_t i = 1; i < n.size(); i++) n[i] = (char)tolower(n[i]);
     if (g == G_DM) n = "DM";
-    lv_obj_t *l = mkLabel(legend, &lv_font_montserrat_12, C_DIM, n.c_str());
+    lv_obj_t *l = mkLabel(legend, &mt_font_12, C_DIM, n.c_str());
     lv_obj_set_style_margin_left(l, -6, 0);
   }
 
-  attrib = mkLabel(root, &lv_font_montserrat_12, C_DIM2, "Map (c) OpenStreetMap  |  Data: CoreScope");
+  attrib = mkLabel(root, &mt_font_12, C_DIM2, "Map (c) OpenStreetMap  |  Data: CoreScope");
   lv_obj_align(attrib, LV_ALIGN_BOTTOM_RIGHT, -10, -10);
   mapSourceChanged();
 
@@ -1003,12 +1003,12 @@ void mapCreate(lv_obj_t *scr) {
   lv_obj_set_style_pad_column(pinBar, 10, 0);
   lv_obj_set_flex_flow(pinBar, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(pinBar, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  pinLbl = mkLabel(pinBar, &lv_font_montserrat_14, C_TEXT, "");
-  lv_obj_t *pc = mkBtn(pinBar, LV_SYMBOL_CLOSE "  Clear", [](lv_event_t *) { mapClearPath(); }, nullptr, C_BTN, C_TEXT, &lv_font_montserrat_14);
+  pinLbl = mkLabel(pinBar, &mt_font_14, C_TEXT, "");
+  lv_obj_t *pc = mkBtn(pinBar, LV_SYMBOL_CLOSE "  Clear", [](lv_event_t *) { mapClearPath(); }, nullptr, C_BTN, C_TEXT, &mt_font_14);
   lv_obj_set_height(pc, 34);
   showPinBar();
 
-  pausedBadge = mkLabel(root, &lv_font_montserrat_16, C_STAR, LV_SYMBOL_PAUSE "  PAUSED");
+  pausedBadge = mkLabel(root, &mt_font_16, C_STAR, LV_SYMBOL_PAUSE "  PAUSED");
   lv_obj_align(pausedBadge, LV_ALIGN_TOP_MID, 0, 12);
   if (!paused) lv_obj_add_flag(pausedBadge, LV_OBJ_FLAG_HIDDEN);
 
@@ -1022,11 +1022,11 @@ void mapCreate(lv_obj_t *scr) {
   lv_obj_set_style_pad_all(card, 12, 0);
   lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_style_pad_row(card, 4, 0);
-  cardRole = mkLabel(card, &lv_font_montserrat_12, C_ACC);
-  cardName = mkLabel(card, &lv_font_montserrat_24, C_TEXT);
+  cardRole = mkLabel(card, &mt_font_12, C_ACC);
+  cardName = mkLabel(card, &mt_font_24, C_TEXT);
   lv_obj_set_width(cardName, 312);
   oneLine(cardName);
-  cardMeta = mkLabel(card, &lv_font_montserrat_12, C_DIM);
+  cardMeta = mkLabel(card, &mt_font_12, C_DIM);
   lv_obj_t *row = lv_obj_create(card);
   lv_obj_remove_style_all(row);
   lv_obj_set_size(row, 316, LV_SIZE_CONTENT);

@@ -132,6 +132,30 @@ take turns: whichever connects first has it.
 If you have more than one MeshCore radio nearby, put part of your radio's Bluetooth name in **Radio name** on
 the settings page so the panel picks the right one.
 
+### Or: the radio built into the panel (LORA install)
+The CrowPanel has a **wireless module slot**, and Elecrow sells an **SX1262 LoRa module** for it. With the
+**LORA** install, MESHtop runs MeshCore's companion radio firmware itself, on that module: no separate radio,
+no Bluetooth, no second USB cable.
+
+What changes:
+- **No memory card.** The module uses the same wiring as the microSD slot. Offline maps come from the panel's
+  own memory instead (see [Maps in the panel's memory](#maps-in-the-panels-memory-lora-install)), and chats
+  aren't saved after a restart.
+- **The phone app can't connect** to the built-in radio. It's the panel's own radio.
+- **Restart radio restarts the whole panel**, since they're the same chip.
+- A factory reset of the radio also wipes the panel's settings and Wi-Fi.
+
+To set it up:
+1. **Fit the module with its antenna attached.** Never power the radio without its antenna.
+2. **Set the switches on the back to WM (wireless module): S1 = 0, S0 = 1.** Elecrow prints the table next to
+   the switches; the positions differ a little between board versions, so check yours.
+3. Install the LORA files (section 3, with `LORA` in the name): the first time, the **FULL** file at `0x0`
+   (it has a different memory layout); after that, the UPDATE file at `0x10000` as usual.
+4. On the panel, open **MESH** and tap **Turn the radio on**. The first start uses MeshCore's USA/Canada
+   settings (910.525 MHz, 62.5 kHz, SF7). The setup guide then asks for your name and region.
+
+If it says *No LoRa module found*, check the module is seated the right way round and the switches are on WM.
+
 ## 6. Offline maps (optional)
 
 Offline maps make zooming instant and keep the map working without internet.
@@ -157,6 +181,36 @@ The setting used on the developer's panel: first switch **1 1**, second switch *
 
 Even without a pack, map tiles the panel downloads while online are saved to the card, so places you've looked
 at keep working offline.
+
+### Maps in the panel's memory (LORA install)
+With the built-in radio there's no card, but the LORA install keeps **one map pack in the panel's own memory**:
+up to **9.1 MB** (9,633,792 bytes). That's a few hundred to about 800 tiles, so pick one of:
+- **A small area in full detail**: around 15 km (10 miles) each way at zoom 6-14, roughly a city and its
+  inner suburbs, or
+- **A wider region with less detail**: about 60 miles each way, stopping at zoom 11.
+
+Darker styles (`--style dark` or `black`) pack smaller than the light map, so they cover more.
+
+1. Make the pack with the map pack maker. Start with `--dry-run` to see the size, and shrink `--radius` or the top
+   zoom until it's under 9.1 MB. For example:
+   `node make-map-pack.mjs --name seattle --center 47.6062,-122.3321 --radius 10 --zoom 6-14 --style dark --dry-run`
+2. Run it again without `--dry-run`. The pack is `card/maps/<name>/<name>.pmtiles`.
+3. Install MESHtop's LORA FULL file first (section 3). Then, in the same web flasher, **without erasing**, write
+   the `.pmtiles` file at address **`0x6D0000`** (type `6D0000`).
+4. Restart the panel. **STATUS › Map card** shows *Built-in map pack (zoom ...)*.
+
+Updates at `0x10000` keep the map. **Erasing** the panel (or installing the normal, non-LORA FULL file) removes
+it. Write it again afterwards. Tiles the panel downloads while online aren't kept without a card.
+
+## Emoji
+MESHtop shows emoji in colour wherever message text and names appear, including flags, skin tones, keycaps
+and combined ones like families. To add one to a message, tap the smiley button next to the text box: the
+keyboard turns into an emoji picker with categories along the top. **ABC** brings the keyboard back.
+Emoji take several characters each on the air, so a message full of them hits the length limit sooner.
+
+The emoji pictures come with the **FULL** install. A panel that has only ever been updated with UPDATE files
+from before emoji support shows no emoji until it gets one FULL install (`0x0`). After that, updates keep
+them.
 
 ## 7. A tour of the screen
 

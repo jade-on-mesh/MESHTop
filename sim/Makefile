@@ -7,7 +7,7 @@ CXXFLAGS := $(CFLAGS) -std=c++20
 
 LV_SRC := $(shell find $(LVGL)/src -name '*.c')
 LV_OBJ := $(patsubst $(LVGL)/%.c,$(BUILD)/lvgl/%.o,$(LV_SRC))
-APP_SRC := extmem_host.cpp $(ROOT)/src/core/model.cpp $(ROOT)/src/core/companion.cpp $(ROOT)/src/ui/ui_radio.cpp $(ROOT)/src/app/demo.cpp $(ROOT)/src/app/radio_bridge.cpp $(ROOT)/src/ui/ui.cpp $(ROOT)/src/ui/ui_map.cpp sim_main.cpp
+APP_SRC := extmem_host.cpp $(ROOT)/src/core/emoji.cpp $(ROOT)/src/ui/emoji_font.cpp $(ROOT)/src/core/model.cpp $(ROOT)/src/core/companion.cpp $(ROOT)/src/ui/ui_radio.cpp $(ROOT)/src/app/demo.cpp $(ROOT)/src/app/radio_bridge.cpp $(ROOT)/src/ui/ui.cpp $(ROOT)/src/ui/ui_map.cpp sim_main.cpp
 APP_OBJ := $(patsubst %.cpp,$(BUILD)/app/%.o,$(notdir $(APP_SRC)))
 
 all: $(BUILD)/scopething-sim
