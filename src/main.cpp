@@ -27,6 +27,8 @@
 #include "device/store.h"
 #include "ui/ui.h"
 
+static std::string restartText;  // why the panel last started (noteRestart)
+
 #ifndef SCOPETHING_VERSION
 #define SCOPETHING_VERSION "2.1.2"
 #endif
@@ -172,6 +174,7 @@ class DevicePlatform : public st::Platform {
   std::string netInfo() override { return net::netInfo(); }
   std::string cardInfo() override { return net::cardInfo(); }
   std::string version() override { return "v" SCOPETHING_VERSION; }
+  std::string lastRestart() override { return restartText; }
   st::Companion *radio() override { return &::radio; }
   bool radioEnabled() override { return model.cfg.radioOn; }
   void setDataSource(const std::string &mode) override {
@@ -180,6 +183,34 @@ class DevicePlatform : public st::Platform {
     c.s.useCoreScope = mode != "radio";
     c.s.radioOn = mode != "corescope";
     applySettings(c, false);
+  }
+  st::PanelConfig panelConfig() override {
+    st::PanelConfig c;
+    c.s = model.cfg;
+    c.tz = dcfg.tz;
+    c.cartoKey = dcfg.cartoKey;
+    c.brightness = dcfg.brightness;
+    return c;
+  }
+  void setPanelConfig(const st::PanelConfig &pc) override {
+    store::DeviceCfg c = dcfg;
+    c.s = pc.s;
+    c.tz = pc.tz;
+    c.cartoKey = pc.cartoKey;
+    c.brightness = pc.brightness;
+    applySettings(c, false);
+  }
+  void wifiForget() override {
+    net::resetWifi();
+    delay(300);
+    ESP.restart();
+  }
+  bool builtInRadio() override {
+#ifdef MESHTOP_INTERNAL_RADIO
+    return true;
+#else
+    return false;
+#endif
   }
   void setDimMode(const std::string &mode) override {
     model.cfg.dimMode = mode;
@@ -610,9 +641,37 @@ static void *tlsCalloc(size_t n, size_t size) {
 }
 static void tlsFree(void *p) { heap_caps_free(p); }
 
+// Why the panel started this time, in plain words, and how many unexpected restarts in a row (kept in NVS),
+// so STATUS can say what's going on without a serial cable.
+static void noteRestart() {
+  esp_reset_reason_t r = esp_reset_reason();
+  const char *why = "power on";
+  bool bad = false;
+  switch (r) {
+    case ESP_RST_POWERON: why = "power on"; break;
+    case ESP_RST_SW: why = "restarted on purpose"; break;
+    case ESP_RST_USB: case ESP_RST_JTAG: why = "restarted over USB"; break;
+    case ESP_RST_EXT: why = "reset button"; break;
+    case ESP_RST_DEEPSLEEP: why = "woke from sleep"; break;
+    case ESP_RST_PANIC: why = "crashed (software fault)"; bad = true; break;
+    case ESP_RST_INT_WDT: case ESP_RST_TASK_WDT: case ESP_RST_WDT: why = "froze (watchdog reset)"; bad = true; break;
+    case ESP_RST_BROWNOUT: why = "power dipped too low (brownout): try a better USB cable or power supply"; bad = true; break;
+    default: why = "unknown"; bad = true; break;
+  }
+  Preferences p;
+  p.begin("scopething", false);
+  int streak = bad ? p.getInt("rststreak", 0) + 1 : 0;
+  p.putInt("rststreak", streak);
+  p.end();
+  restartText = why;
+  if (streak > 1) restartText += " (" + std::to_string(streak) + " times in a row)";
+  Serial.printf("[main] started: %s (reset reason %d)\n", restartText.c_str(), (int)r);
+}
+
 void setup() {
   mbedtls_platform_set_calloc_free(tlsCalloc, tlsFree);
   Serial.begin(115200);
+  noteRestart();
   // Note: no global PSRAM malloc threshold. Wi-Fi/lwIP/WPA must stay in internal RAM on this build;
   // big app data is put in PSRAM explicitly (PStr, ExtAlloc, LVGL hooks, JSON allocator).
   Serial.println("\nMESHtop v" SCOPETHING_VERSION " for CrowPanel 7\"");

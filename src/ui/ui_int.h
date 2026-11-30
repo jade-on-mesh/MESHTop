@@ -41,7 +41,7 @@ void toggleTheme();  // map button: flip day/night (manual)
 
 constexpr int SCR_W = 800, SCR_H = 480, TOP_H = 40, TAB_H = 52, MAIN_H = SCR_H - TOP_H - TAB_H;  // 388
 
-enum Screen { S_MAP = 0, S_FEED, S_CHAN, S_MINE, S_RADIO, S_STATUS, S_COUNT };
+enum Screen { S_MAP = 0, S_FEED, S_CHAN, S_MINE, S_RADIO, S_STATUS, S_SETTINGS, S_COUNT };
 extern int curScreen;
 
 lv_obj_t *mkLabel(lv_obj_t *parent, const lv_font_t *f, uint32_t color, const char *txt = "");
@@ -96,5 +96,13 @@ void radioShowSection(const char *name);
 // shared full-screen keyboard prompt (ui_radio.cpp); return false from cb to keep it open
 void askText(const std::string &title, const std::string &hint, const std::string &initial, int maxLen, const char *okLabel,
              std::function<bool(const std::string &)> cb);  // chats | people | channels | radio | wizard
+// shared confirm pop-up (ui_radio.cpp)
+void askConfirm(const std::string &title, const std::string &text, const char *okLabel, std::function<void()> onOk);
+
+// SETTINGS tab (ui_settings.cpp)
+void settingsBuild(lv_obj_t *screen);
+void settingsShow();   // (re)reads the settings into the page
+void settingsReset();  // the whole UI is being rebuilt
+void showWifiChange();  // the Wi-Fi network list, opened from SETTINGS (with a Cancel button)
 
 }  // namespace ui

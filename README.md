@@ -33,8 +33,10 @@ New to this? Start with the step-by-step **[beginner's guide](GUIDE.md)**.
   - **"Leave messages for my phone"**: messages stay waiting on your radio for the MeshCore phone app
 - **STATUS**: connection, packets per minute, nodes known, data source, map card, dimming.
 - **Data source**: CoreScope and your radio, CoreScope only, or your radio only.
-- **Settings page** in your browser (scan the QR code on STATUS): CoreScope server, your area and radius, night
-  map style, alerts and more.
+- **SETTINGS tab** on the panel itself, so no phone is needed: CoreScope server, your area and radius, theme, night
+  map style, alerts, radio, display, time zone and Wi-Fi. The same settings are also on a **settings page** in your
+  browser (scan the QR code on STATUS).
+- **Quick replies** from a dropdown next to the message box, and colour emoji with a picker.
 
 ### Privacy
 Nothing from your own radio is ever sent to CoreScope or anywhere else on the network: MESHtop only *reads* from

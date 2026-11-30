@@ -13,10 +13,12 @@
 #include <Mesh.h>
 #include <SPI.h>
 #include <SPIFFS.h>
+#include <esp_heap_caps.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 
 #include <atomic>
+#include <new>
 
 #include "MyMesh.h"  // third_party/MeshCore/examples/companion_radio
 #include "lora/target.h"
@@ -32,7 +34,11 @@ SensorManager sensors;
 static DataStore mc_store(SPIFFS, rtc_clock);
 static StdRNG fast_rng;
 static SimpleMeshTables tables;
-MyMesh the_mesh(radio_driver, fast_rng, rtc_clock, tables, mc_store);
+// MeshCore's companion object holds every contact, channel and queued message: about 120 KB. As a plain
+// global it would sit in the ESP32-S3's internal RAM, which Wi-Fi, TLS and the display can't spare (the panel
+// ran out and restarted), so it's made in external RAM when the radio task starts. MeshCore declares an
+// `extern MyMesh the_mesh`, but none of the code built into the panel uses it.
+static MyMesh *mcMesh = nullptr;
 
 bool radio_init() {
   // rtc_clock.begin() resets the system clock to a fixed seed after a cold boot. MESHtop sets the clock from
@@ -110,6 +116,14 @@ static void task(void *) {
     vTaskDelete(nullptr);
     return;
   }
+  void *mem = heap_caps_malloc(sizeof(MyMesh), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (!mem) {
+    status(st::R_ERROR, "Not enough memory for the built-in radio. Restart the panel.");
+    vTaskDelete(nullptr);
+    return;
+  }
+  mcMesh = new (mem) MyMesh(radio_driver, fast_rng, rtc_clock, tables, mc_store);
+  MyMesh &the_mesh = *mcMesh;
   fast_rng.begin(radio_driver.getRngSeed());
   if (!SPIFFS.begin(true, "/spiffs", 10, "spiffs")) Serial.println("[lora] SPIFFS mount failed");
   mc_store.begin();
@@ -117,7 +131,9 @@ static void task(void *) {
   the_mesh.setBLEPin(0);
   loopback.enable();
   the_mesh.startInterface(loopback);
-  Serial.printf("[lora] MeshCore %s up, %.3f MHz\n", FIRMWARE_VERSION, (double)the_mesh.getNodePrefs()->freq);
+  Serial.printf("[lora] MeshCore %s up, %.3f MHz; internal RAM free %u, stack left %u\n", FIRMWARE_VERSION,
+                (double)the_mesh.getNodePrefs()->freq, (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                (unsigned)uxTaskGetStackHighWaterMark(nullptr));
 
   bool wasOn = false;
   for (;;) {
@@ -159,7 +175,7 @@ void start() {
   evQ = xQueueCreate(256, sizeof(Event *));
   wrQ = xQueueCreate(32, sizeof(std::vector<uint8_t> *));
   // Core 0, beside Wi-Fi; the UI and LVGL run on core 1.
-  xTaskCreatePinnedToCore(task, "lora", 12288, nullptr, 2, nullptr, 0);
+  xTaskCreatePinnedToCore(task, "lora", 16384, nullptr, 2, nullptr, 0);
 }
 
 }  // namespace bleradio

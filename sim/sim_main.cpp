@@ -285,6 +285,22 @@ class SimPlatform : public st::Platform {
     else demo.myCards(model, nowMs());
     ui::myNodesChanged();
   }
+  st::PanelConfig simCfg;
+  st::PanelConfig panelConfig() override {
+    simCfg.s = model.cfg;
+    simCfg.s.radioOn = radioOn;  // the simulator keeps the radio switch here, like radioEnabled()
+    return simCfg;
+  }
+  void setPanelConfig(const st::PanelConfig &c) override {
+    std::string mode = !c.s.useCoreScope ? "radio" : c.s.radioOn ? "both" : "corescope";
+    simCfg = c;
+    st::Settings s = c.s;
+    s.useCoreScope = model.cfg.useCoreScope;
+    s.radioOn = model.cfg.radioOn;
+    model.cfg = s;
+    setDataSource(mode);
+    ui::themeChanged();
+  }
   // the same steps as the panel's applySettings for a data source switch
   void setDimMode(const std::string &mode) override { model.cfg.dimMode = mode; }
   void setDataSource(const std::string &mode) override {
@@ -525,6 +541,24 @@ int main(int argc, char **argv) {
   ui::showScreenByName("status");
   run(1200);
   shot("05-status");
+  ui::showScreenByName("settings");
+  run(600);
+  check(ui::tabShown(6), "SETTINGS tab shown");
+  shot("05b-settings");
+  ui::settingsScrollForTest(700);
+  run(300);
+  shot("05c-settings-alerts");
+  ui::settingsScrollForTest(5000);
+  run(300);
+  shot("05d-settings-display-wifi");
+  {
+    st::PanelConfig pc = plat.panelConfig();
+    pc.s.radiusMi = 45;
+    plat.setPanelConfig(pc);
+    ui::showScreenByName("settings");
+    run(300);
+    check(model.cfg.radiusMi == 45 && plat.panelConfig().s.radiusMi == 45, "settings page changes reach the model");
+  }
   ui::openFind("ri");
   run(800);
   shot("06-find");
@@ -587,6 +621,11 @@ int main(int argc, char **argv) {
   ui::radioOpenConvFor("c:0");
   run(600);
   shot("15b-mesh-emoji");
+  ui::quickRepliesForTest(true);
+  run(300);
+  shot("15d-quick-replies");
+  ui::quickRepliesForTest(false);
+  run(200);
   ui::emojiPickerForTest();
   run(600);
   shot("15c-emoji-picker");
@@ -635,6 +674,12 @@ int main(int argc, char **argv) {
   ui::showScreenByName("feed");
   run(600);
   shot("14-day-feed");
+  ui::showScreenByName("settings");
+  run(400);
+  shot("14b-day-settings");
+  ui::settingsScrollForTest(5000);
+  run(300);
+  shot("14c-day-settings-bottom");
   model.cfg.theme = "dark";
   ui::themeChanged();
   ui::showSetup(true, "ScopeThing-Setup");

@@ -50,6 +50,8 @@ void radioResult(bool ok, const std::string &text);  // toast from the companion
 void showRadioSection(const char *name);
 void radioOpenConvFor(const std::string &convId);  // simulator: open a radio conversation
 void emojiPickerForTest(bool close = false);         // simulator: compose with the emoji picker open
+void settingsScrollForTest(int y);                   // simulator: scroll the SETTINGS page
+void quickRepliesForTest(bool open);                 // simulator: open / close the quick reply dropdown
 void showDiscovery();          // simulator: run "Who can hear me?" and open its sheet
 void discoveryToMap();         // simulator: pin its answers on the map
 void routeToMap(size_t card);  // simulator: pin card N of the open route sheet on the map

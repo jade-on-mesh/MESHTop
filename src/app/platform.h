@@ -4,9 +4,19 @@
 #include <cstdint>
 #include <string>
 
+#include "core/model.h"
+
 namespace st {
 
 class Companion;
+
+// Everything the settings page edits: the shared Settings plus the panel-only bits.
+struct PanelConfig {
+  Settings s;
+  std::string tz = "CST6CDT,M3.2.0,M11.1.0";  // POSIX TZ
+  std::string cartoKey;
+  int brightness = 100;
+};
 
 enum ConnState : uint8_t { CONN_WAIT = 0, CONN_LIVE, CONN_ERR, CONN_DEMO };
 
@@ -40,6 +50,14 @@ class Platform {
   // (CoreScope never contacted). Applies at once and saves.
   virtual void setDataSource(const std::string &) {}
   virtual void setDimMode(const std::string &) {}  // "auto" (at night) | "always" | "off"
+  // The SETTINGS tab: read everything, and apply + save a changed copy (the same path as the phone page's Save).
+  virtual PanelConfig panelConfig() {
+    PanelConfig c;
+    return c;
+  }
+  virtual void setPanelConfig(const PanelConfig &) {}
+  virtual void wifiForget() {}       // forget the Wi-Fi network and restart into the setup hotspot
+  virtual bool builtInRadio() { return false; }  // the crowpanel7_lora build: the radio is inside the panel
 
   virtual ConnState conn() = 0;
   virtual std::string connMsg() = 0;
@@ -47,6 +65,7 @@ class Platform {
   virtual std::string netInfo() = 0;
   virtual std::string cardInfo() { return ""; }  // STATUS "Map card" line
   virtual std::string version() = 0;
+  virtual std::string lastRestart() { return ""; }  // why the panel last started, in plain words (STATUS)
 
   // MeshThing (companion radio over Bluetooth)
   virtual Companion *radio() { return nullptr; }

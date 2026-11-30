@@ -331,7 +331,7 @@ static void buildTabs() {
   lv_obj_set_style_border_side(tabBar, LV_BORDER_SIDE_TOP, 0);
   lv_obj_set_style_border_width(tabBar, 1, 0);
   lv_obj_set_style_border_color(tabBar, lv_color_hex(C_LINE), 0);
-  static const char *names[] = {"MAP", "FEED", "CHATTER", "MY NODES", "MESH", "STATUS"};
+  static const char *names[] = {"MAP", "FEED", "CHATTER", "MY NODES", "MESH", "STATUS", "SETTINGS"};
   for (int i = 0; i < S_COUNT; i++) {
     lv_obj_t *t = lv_button_create(tabBar);
     lv_obj_remove_style_all(t);
@@ -1061,7 +1061,15 @@ static void renderStatus() {
   lv_label_set_text(stInfo[4], P->netInfo().c_str());
   std::string card = P->cardInfo();
   if (card != lv_label_get_text(stInfo[5])) lv_label_set_text(stInfo[5], card.c_str());  // same text: keep it scrolling
-  lv_label_set_text(stInfo[6], ("MESHtop " + P->version() + " for CrowPanel 7\"").c_str());
+  {
+    std::string v = "MESHtop " + P->version() + " for CrowPanel 7\"";
+    std::string why = P->lastRestart();
+    if (!why.empty()) v += "  |  last start: " + why;
+    if (v != lv_label_get_text(stInfo[6])) {  // long: it scrolls, so only set it when it changes
+      lv_label_set_long_mode(stInfo[6], LV_LABEL_LONG_SCROLL_CIRCULAR);
+      lv_label_set_text(stInfo[6], v.c_str());
+    }
+  }
   std::string url = P->settingsUrl();
   if (url != lastSetupUrl) {
     lastSetupUrl = url;
@@ -1498,6 +1506,7 @@ static void renderWifiList() {
     }
   }
 }
+static lv_obj_t *setupCancel;
 static void buildSetup() {
   setupPanel = mkBox(scr, C_BG);
   lv_obj_set_size(setupPanel, SCR_W, SCR_H);
@@ -1557,11 +1566,23 @@ static void buildSetup() {
   lv_obj_set_pos(setupSsid, 520, 312);
   lv_obj_set_width(setupSsid, 250);
   lv_label_set_long_mode(setupSsid, LV_LABEL_LONG_WRAP);
-  lv_obj_t *ft = mkLabel(setupPanel, F12, C_DIM2, "The panel needs 2.4 GHz Wi-Fi.\nTo change Wi-Fi later: settings page > Reset Wi-Fi.");
+  lv_obj_t *ft = mkLabel(setupPanel, F12, C_DIM2, "The panel needs 2.4 GHz Wi-Fi.\nTo change Wi-Fi later: SETTINGS tab > Wi-Fi.");
   lv_obj_set_pos(ft, 520, 412);
   lv_obj_set_width(ft, 262);
   lv_label_set_long_mode(ft, LV_LABEL_LONG_WRAP);
+  // only when opened from SETTINGS: the panel is already online, so there's a way back
+  setupCancel = mkBtn(setupPanel, "Cancel", [](lv_event_t *) {
+    hide(setupCancel, true);
+    showSetup(false, nullptr);
+  }, nullptr, C_BTN, C_TEXT, F16);
+  lv_obj_set_size(setupCancel, 130, 44);
+  lv_obj_set_pos(setupCancel, 650, 16);
+  hide(setupCancel, true);
   hide(setupPanel, true);
+}
+void showWifiChange() {
+  showSetup(true, nullptr);
+  hide(setupCancel, false);
 }
 void showSetup(bool on, const char *ssid) {
   bool wasShown = setupShown;
@@ -1591,6 +1612,11 @@ void wifiStatus(const std::string &text, bool ok, bool trying) {
   lv_label_set_text(setupStatus, ((trying ? LV_SYMBOL_REFRESH "  " : ok ? LV_SYMBOL_OK "  " : LV_SYMBOL_WARNING "  ") + text).c_str());
   lv_obj_set_style_text_color(setupStatus, lv_color_hex(ok ? 0x3DDC97 : trying ? C_ACC : 0xFF7A59), 0);
   if (ok) radioToastCb(true, text);
+  if (ok && setupCancel && !lv_obj_has_flag(setupCancel, LV_OBJ_FLAG_HIDDEN)) {  // changed from SETTINGS: done
+    hide(setupCancel, true);
+    showSetup(false, nullptr);
+    if (curScreen == S_SETTINGS) settingsShow();
+  }
 }
 
 // ================================================================ screens, idle, dimming
@@ -1614,10 +1640,11 @@ void showScreen(int s) {
   if (s == S_MINE) mineDirty = true;
   if (s == S_STATUS) obsDirty = true;
   if (s == S_RADIO) radioDirty();
+  if (s == S_SETTINGS) settingsShow();
   updateTopBar();
 }
 void showScreenByName(const char *n) {
-  static const char *names[] = {"map", "feed", "chan", "mine", "mesh", "status"};
+  static const char *names[] = {"map", "feed", "chan", "mine", "mesh", "status", "settings"};
   for (int i = 0; i < S_COUNT; i++)
     if (!strcmp(n, names[i])) showScreen(i);
 }
@@ -1742,6 +1769,7 @@ static void buildAll() {
   buildChannels(screens[S_CHAN]);
   buildMine(screens[S_MINE]);
   buildStatus(screens[S_STATUS]);
+  settingsBuild(screens[S_SETTINGS]);
   radioBuild(screens[S_RADIO], scr);
   mapCreate(scr);
   screens[S_MAP] = lv_obj_get_child(scr, -1);
@@ -1772,6 +1800,7 @@ static void applyTheme(bool day) {
   setPalette(day);
   mapResetObjects();
   lv_obj_clean(lv_layer_top());
+  settingsReset();
   lv_obj_clean(scr);
   feedRows.clear();
   chanRows.clear();

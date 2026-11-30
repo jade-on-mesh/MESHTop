@@ -322,6 +322,9 @@ void askText(const std::string &title, const std::string &hint, const std::strin
              std::function<bool(const std::string &)> cb) {
   prompt(title, hint, initial, maxLen, okLabel, std::move(cb));
 }
+void askConfirm(const std::string &title, const std::string &text, const char *okLabel, std::function<void()> onOk) {
+  modal(title, text, okLabel, std::move(onOk), true);
+}
 
 // Bluetooth PIN, editable right on the panel (radios with a screen show a random PIN; others use
 // 123456 unless it was changed in the MeshCore app)
@@ -536,7 +539,8 @@ struct MsgRow {
   lv_obj_t *wrap, *box, *who, *meta, *text, *bars;
 };
 static std::vector<MsgRow> msgRows;
-static const char *QUICK[] = {"73!", "Copy that", "Anyone on?", "Hearing you loud and clear", "On my way", "Thanks!", "Checking in from my desk"};
+// quick replies, in plain words (the dropdown next to "Write a message...")
+static const char *QUICK_OPTS = "Got it\nThanks!\nSounds good\nOn my way\nBe right back\nAnyone around?\nCan you hear me?\nAll good here\nChecking in";
 
 static void selectConv(const std::string &id) {
   curConv = id;
@@ -621,7 +625,7 @@ static void buildChats(lv_obj_t *s) {
   lv_obj_align(hq, LV_ALIGN_TOP_RIGHT, -10, 8);
   msgList = mkBox(pane, C_BG);
   lv_obj_set_pos(msgList, 0, 52);
-  lv_obj_set_size(msgList, CW - 250, CH - 52 - 96);
+  lv_obj_set_size(msgList, CW - 250, CH - 52 - 56);
   lv_obj_add_flag(msgList, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_scroll_dir(msgList, LV_DIR_VER);
   lv_obj_set_flex_flow(msgList, LV_FLEX_FLOW_COLUMN);
@@ -632,28 +636,39 @@ static void buildChats(lv_obj_t *s) {
   lv_obj_set_style_border_color(msgList, lv_color_hex(C_LINE), 0);
   msgEmpty = wrapLabel(msgList, F14, C_DIM, "No messages yet. Say something!");
   lv_obj_set_style_pad_all(msgEmpty, 10, 0);
-  // quick replies
-  quickRow = mkBox(pane, C_BG);
-  lv_obj_set_pos(quickRow, 0, CH - 94);
-  lv_obj_set_size(quickRow, CW - 250, 40);
-  lv_obj_add_flag(quickRow, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_set_scroll_dir(quickRow, LV_DIR_HOR);
-  lv_obj_set_scrollbar_mode(quickRow, LV_SCROLLBAR_MODE_OFF);
-  lv_obj_set_flex_flow(quickRow, LV_FLEX_FLOW_ROW);
-  lv_obj_set_flex_align(quickRow, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  lv_obj_set_style_pad_hor(quickRow, 10, 0);
-  lv_obj_set_style_pad_column(quickRow, 6, 0);
-  for (const char *q : QUICK) {
-    lv_obj_t *b = mkBtn(quickRow, q, [](lv_event_t *e) {
-      lv_obj_t *btn = (lv_obj_t *)lv_event_get_current_target(e);
-      sendTo(curConv, lv_label_get_text(lv_obj_get_child(btn, 0)));
-    }, nullptr, C_PANEL, C_TEXT, F14);
-    lv_obj_set_height(b, 34);
-    lv_obj_set_style_radius(b, 17, 0);
+  // quick replies: a dropdown beside the message box; picking one sends it
+  quickRow = lv_dropdown_create(pane);
+  lv_dropdown_set_options_static(quickRow, QUICK_OPTS);
+  lv_dropdown_set_text(quickRow, "Quick reply");
+  lv_dropdown_set_dir(quickRow, LV_DIR_TOP);
+  lv_dropdown_set_symbol(quickRow, LV_SYMBOL_UP);
+  lv_dropdown_set_selected_highlight(quickRow, false);
+  lv_obj_set_size(quickRow, 170, 44);
+  lv_obj_set_pos(quickRow, CW - 250 - 10 - 170, CH - 50);
+  lv_obj_set_style_text_font(quickRow, F14, 0);
+  lv_obj_set_style_bg_color(quickRow, lv_color_hex(C_BTN), 0);
+  lv_obj_set_style_text_color(quickRow, lv_color_hex(C_TEXT), 0);
+  lv_obj_set_style_border_color(quickRow, lv_color_hex(C_LINE), 0);
+  lv_obj_set_style_border_width(quickRow, 1, 0);
+  lv_obj_set_style_radius(quickRow, 10, 0);
+  {
+    lv_obj_t *list = lv_dropdown_get_list(quickRow);
+    lv_obj_set_style_text_font(list, F16, 0);
+    lv_obj_set_style_bg_color(list, lv_color_hex(C_PANEL), 0);
+    lv_obj_set_style_text_color(list, lv_color_hex(C_TEXT), 0);
+    lv_obj_set_style_border_color(list, lv_color_hex(C_LINE), 0);
+    lv_obj_set_style_max_height(list, CH - 60, 0);
+    lv_obj_set_style_bg_color(list, lv_color_hex(C_ACC), (lv_style_selector_t)LV_PART_SELECTED | LV_STATE_PRESSED);
+    lv_obj_set_style_text_color(list, lv_color_hex(T.onAcc), (lv_style_selector_t)LV_PART_SELECTED | LV_STATE_PRESSED);
   }
+  lv_obj_add_event_cb(quickRow, [](lv_event_t *) {
+    char b[64];
+    lv_dropdown_get_selected_str(quickRow, b, sizeof b);
+    if (b[0]) sendTo(curConv, b);
+  }, LV_EVENT_VALUE_CHANGED, nullptr);
   composeBtn = mkBtn(pane, LV_SYMBOL_KEYBOARD "   Write a message...", openCompose, nullptr, C_PANEL, C_DIM, F16);
   lv_obj_set_pos(composeBtn, 10, CH - 50);
-  lv_obj_set_size(composeBtn, CW - 250 - 20, 44);
+  lv_obj_set_size(composeBtn, CW - 250 - 20 - 180, 44);
   lv_obj_align(lv_obj_get_child(composeBtn, 0), LV_ALIGN_LEFT_MID, 0, 0);
 }
 static ConvRow &convRow(size_t i) {
@@ -2586,6 +2601,10 @@ void radioDirty() {
 }
 void radioToastCb(bool ok, const std::string &t) { radioToast(ok, t); }
 void focusResultForTest(int which) { focusOn(which); }
+void quickRepliesForTest(bool open) {
+  if (open) lv_dropdown_open(quickRow);
+  else lv_dropdown_close(quickRow);
+}
 void emojiPickerForTest(bool close) {
   if (close) {
     promptClose();

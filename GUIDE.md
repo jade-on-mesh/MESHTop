@@ -92,14 +92,14 @@ The panel's own 8 corner screws aren't used. Keep them in case you ever go back 
    on the screen keyboard. Or, from your phone, scan the QR code (or join the **MESHtop-Setup** Wi-Fi) and pick
    your network on the page that opens.
 2. The panel connects, sets its clock and starts loading the map. The first load of nodes can take a minute.
-3. **Your area.** On the panel, go to **STATUS** and scan the settings QR code with your phone (or type the
-   address shown into a browser on the same Wi-Fi). On the settings page:
+3. **Your area.** On the panel, open the **SETTINGS** tab (or, from your phone, scan the settings QR code on
+   **STATUS** and use the settings page). Set:
    - **Area**: your city, zip code, or "lat, lon"
    - **Radius**: how many miles around it to watch
    - **CoreScope server**: the default is the Chicagoland Mesh server. If your area runs its own CoreScope,
      put its address here. Ask your local mesh group.
    - **Time zone**, **theme** (auto day/night), **dimming**, **alerts**
-   - Press **Save**.
+   - On the panel, changes apply as soon as you make them. On the phone page, press **Save**.
 
 ## 5. Connect your MeshCore radio (optional)
 
@@ -228,7 +228,11 @@ them.
   heard it and the path it took. People, repeaters (log in, neighbours, remote admin), find a route, trace route,
   "who can hear me?", radio health, and your radio's settings.
 - **STATUS**: connection, packets per minute, nodes known, where the data comes from (CoreScope, your radio, or
-  both), the map card, dimming, and the settings QR code.
+  both), the map card, dimming, the settings QR code, and why the panel last started (handy if it restarts on its own).
+- **SETTINGS**: everything from the phone settings page, right on the panel: data source, area, alerts, radio,
+  display, time zone, and changing or forgetting Wi-Fi.
+
+In a chat, **Quick reply** (next to *Write a message...*) opens a list of short replies; tap one to send it.
 
 Not every packet becomes a streak on the map: it needs at least part of its path to have a known location.
 CHATTER and FEED show everything.
@@ -238,6 +242,7 @@ CHATTER and FEED show everything.
 | Problem | What to try |
 |---|---|
 | The panel keeps restarting after install | Flashed at the wrong address. Erase, then flash the FULL file at `0x0`. |
+| The panel restarts on its own now and then | **STATUS** shows why it last started. *Power dipped too low* means the USB cable or power supply can't keep up (the LoRa radio draws extra when it transmits): use a short, good cable and a 2 A supply. *Crashed* or *froze*: send the serial log with a bug report. |
 | Settings gone after an update | The flasher erased first. For updates, flash the UPDATE file at `0x10000` without Erase. |
 | "No card found" | Check the switches (section 6), and that the card is FAT32 or exFAT. |
 | The radio won't connect | Disconnect it from the phone app, check the PIN, and restart the panel. Make sure the radio has Companion Radio **(BLE)** firmware. |
