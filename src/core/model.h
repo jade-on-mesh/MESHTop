@@ -141,7 +141,7 @@ struct Settings {
   bool phoneMode = false;        // leave messages in the radio's inbox for the phone app
   bool alertSound = true;
   // power saver for weak supplies (battery): dimmer screen, lower Wi-Fi and LoRa transmit power.
-  // auto = on after the panel restarts from a power dip (brownout) | on | off
+  // auto = on for a few starts after a power dip (brownout) | on | off
   std::string powerSave = "auto";
   bool demo = false;
   std::string mutedChannels;  // comma list of channel names that never alert (CoreScope chatter and your radio alike)

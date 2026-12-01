@@ -893,16 +893,20 @@ static void saveLowTx(bool on) {
   p.putBool("lowtx", on);
   p.end();
 }
+static std::atomic<bool> psWant{false};
 // Power saver: Wi-Fi transmit bursts are among the panel's biggest current peaks, enough to brown out a
 // weak battery. The network task applies the wanted power while connected (a new connection resets it).
-static std::atomic<bool> psWant{false};
 static std::atomic<int> psApplied{-1};
 void setPowerSave(bool on) { psWant = on; }
 static void applyWifiPower() {
-  if (WiFi.status() != WL_CONNECTED) {
+  // while joining, connected, or running the setup hotspot (a new connection or mode resets the power)
+  static int lastState = -1;
+  int state = (int)WiFi.getMode() * 2 + (WiFi.status() == WL_CONNECTED ? 1 : 0);
+  if (state != lastState) {
+    lastState = state;
     psApplied = -1;
-    return;
   }
+  if (WiFi.getMode() == WIFI_OFF) return;
   int want = psWant ? 1 : 0;
   if (psApplied == want) return;
   WiFi.setTxPower(want || lowTxSaved() ? WIFI_POWER_8_5dBm : WIFI_POWER_19_5dBm);
@@ -915,7 +919,7 @@ static bool tryJoin(const std::string &ssid, const std::string &pass, bool lowTx
   delay(150);
   lastReason = 0;
   WiFi.begin(ssid.c_str(), pass.c_str());
-  if (lowTx) WiFi.setTxPower(WIFI_POWER_8_5dBm);
+  if (lowTx || psWant) WiFi.setTxPower(WIFI_POWER_8_5dBm);
   uint32_t t0 = millis();
   while (millis() - t0 < (uint32_t)ms && WiFi.status() != WL_CONNECTED) delay(100);
   Serial.printf("[wifi] try %s lowTx=%d -> %s (reason %d)\n", ssid.c_str(), lowTx, WiFi.status() == WL_CONNECTED ? "OK" : "fail", lastReason.load());
@@ -978,6 +982,7 @@ static void task(void *) {
   sdChecked = true;
   WiFi.onEvent(onWifiEvent);
   WiFi.mode(WIFI_STA);
+  if (psWant) WiFi.setTxPower(WIFI_POWER_8_5dBm);  // power saver: from the very first transmission
   WiFi.setHostname("meshtop");
   wm.setConfigPortalBlocking(false);
   wm.setTitle("MESHtop setup");

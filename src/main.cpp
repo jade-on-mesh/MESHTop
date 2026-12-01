@@ -33,10 +33,14 @@
 static std::string restartText;  // why the panel last started (noteRestart)
 static bool restartBad = false;   // ...and it wasn't on purpose
 static bool restartBrownout = false;  // ...because the supply dipped (weak battery or cable)
+static int brownoutsEver = 0;          // power dips since this install (NVS "brownouts")
+static bool recentDip = false;         // a power dip in this start or one of the two before it
 // Power saver (Settings::powerSave): on, or auto after a brownout restart. Caps the backlight, Wi-Fi and LoRa
 // transmit power, the panel's biggest current peaks.
 static bool powerSaving = false;
 static constexpr int POWER_SAVE_BACKLIGHT = 45;  // % of the brightness setting at most
+static constexpr uint32_t GENTLE_START_MS = 8000;
+static constexpr int GENTLE_START_BACKLIGHT = 25;
 static void updatePowerSave(const st::Settings &s);
 
 // The UI (LVGL layout and drawing, colour emoji, the SETTINGS page) runs in Arduino's loop task. Its default
@@ -161,6 +165,9 @@ class DevicePlatform : public st::Platform {
     lastBacklightPct = pct;
     int v = pct * dcfg.brightness / 100;
     if (powerSaving) v = std::min(v, POWER_SAVE_BACKLIGHT);
+    // gentle start: the first seconds after power-up (Wi-Fi joining, the radio starting, a first-boot format)
+    // are the hungriest; the backlight waits, so a battery isn't hit by everything at once
+    if (millis() < GENTLE_START_MS) v = std::min(v, GENTLE_START_BACKLIGHT);
     board::backlight(v);
   }
   int lastBacklightPct = 100;
@@ -230,7 +237,12 @@ class DevicePlatform : public st::Platform {
   std::string netInfo() override { return net::netInfo(); }
   std::string cardInfo() override { return net::cardInfo(); }
   std::string version() override { return "v" SCOPETHING_VERSION; }
-  std::string lastRestart() override { return restartText; }
+  std::string lastRestart() override {
+    if (brownoutsEver > 0 && !restartBrownout)
+      return restartText + "; earlier: power dipped too low " + std::to_string(brownoutsEver) + (brownoutsEver == 1 ? " time" : " times");
+    if (brownoutsEver > 1) return restartText + "; " + std::to_string(brownoutsEver) + " power dips so far";
+    return restartText;
+  }
   st::Companion *radio() override { return &::radio; }
   bool radioEnabled() override { return model.cfg.radioOn; }
   void setDataSource(const std::string &mode) override {
@@ -379,7 +391,7 @@ static void centerOnRadio() {
 }
 
 static void updatePowerSave(const st::Settings &s) {
-  bool on = s.powerSave == "on" || (s.powerSave == "auto" && restartBrownout);
+  bool on = s.powerSave == "on" || (s.powerSave == "auto" && (restartBrownout || recentDip));
   bool changed = on != powerSaving;
   powerSaving = on;
   net::setPowerSave(on);
@@ -800,6 +812,16 @@ static void noteRestart() {
   p.begin("scopething", false);
   int streak = bad ? p.getInt("rststreak", 0) + 1 : 0;
   p.putInt("rststreak", streak);
+  // power dips are counted for good (unplugging resets the streak, not this), so STATUS can tell
+  // after the panel is back on USB what happened on battery
+  int dips = p.getInt("brownouts", 0) + (r == ESP_RST_BROWNOUT ? 1 : 0);
+  if (r == ESP_RST_BROWNOUT) p.putInt("brownouts", dips);
+  brownoutsEver = dips;
+  // boots since the last power dip: Auto keeps the power saver on for a few starts after one, so a panel that
+  // dipped on battery, was plugged in and unplugged again doesn't start at full power straight back into it
+  int since = r == ESP_RST_BROWNOUT ? 0 : std::min<int>((int)p.getInt("sincedip", 99) + 1, 99);
+  p.putInt("sincedip", since);
+  recentDip = since <= 2;
   p.end();
   restartText = why;
   restartBad = bad;
@@ -845,9 +867,7 @@ void setup() {
   // big app data is put in PSRAM explicitly (PStr, ExtAlloc, LVGL hooks, JSON allocator).
   Serial.println("\nMESHtop v" SCOPETHING_VERSION " for CrowPanel 7\"");
   if (!board::begin()) Serial.println("[main] display init failed");
-  // came back from a power dip: don't start at full brightness, or a weak battery dips again before the
-  // settings (and the power saver) are even loaded
-  if (restartBrownout) board::backlight(POWER_SAVE_BACKLIGHT);
+  board::backlight(GENTLE_START_BACKLIGHT);  // gentle start (setBacklight): board::begin leaves it at full
 
   // Hold a finger on the screen during power-up for ~4 s to forget Wi-Fi
   if (board::touchHeld()) {
@@ -930,6 +950,11 @@ void setup() {
 static uint32_t loopMaxMs = 0;  // longest pass of the screen loop (without its sleep) since the last [mem] line
 void loop() {
   static uint32_t nextDemo = 0, lastPublish = 0;
+  static bool gentleDone = false;
+  if (!gentleDone && millis() >= GENTLE_START_MS) {  // gentle start over: the brightness the screen asked for
+    gentleDone = true;
+    plat.setBacklight(plat.lastBacklightPct);
+  }
   uint32_t loopStart = millis();
   net::Event *e;
   int n = 0;
