@@ -13,7 +13,7 @@ class Companion;
 // Everything the settings page edits: the shared Settings plus the panel-only bits.
 struct PanelConfig {
   Settings s;
-  std::string tz = "CST6CDT,M3.2.0,M11.1.0";  // POSIX TZ
+  std::string tz = "PST8PDT,M3.2.0,M11.1.0";  // POSIX TZ
   std::string cartoKey;
   int brightness = 100;
 };

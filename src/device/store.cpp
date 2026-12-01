@@ -70,6 +70,26 @@ void load(DeviceCfg &c, Lists &l) {
   l.mentions = unpackList(getS(p, "l_ment", ""));
   l.groupMask = p.getUChar("groups", l.groupMask);
   p.end();
+
+  // Once: a panel still on upstream's untouched Chicago defaults moves to this fork's (Seattle, WA on the
+  // CascadiaMesh analyzer, Pacific time). Picking Chicago again later sticks, since this only runs once.
+  Preferences w;
+  w.begin("scopething", false);
+  if (!w.getBool("cascadia", false)) {
+    if (s.server == "https://corescope.chicagolandmesh.org" && s.area == "Chicago, IL") {
+      st::Settings fresh;
+      s.server = fresh.server;
+      s.area = fresh.area;
+      w.putString("server", s.server.c_str());
+      w.putString("area", s.area.c_str());
+      if (c.tz == "CST6CDT,M3.2.0,M11.1.0") {
+        c.tz = DeviceCfg().tz;
+        w.putString("tz", c.tz.c_str());
+      }
+    }
+    w.putBool("cascadia", true);
+  }
+  w.end();
 }
 
 void saveCfg(const DeviceCfg &c) {

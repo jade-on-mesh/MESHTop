@@ -65,6 +65,7 @@ void mapMarkDirty();
 void mapTick();
 void mapSetView(double lat, double lon, int z);
 void mapRecenter();
+int mapZoomNow();  // the map's zoom level
 void mapShownChanged(bool visible);
 void mapRefreshCard();
 void mapRenderFeed();
@@ -86,6 +87,10 @@ void mapClearPath();
 // MESH screen (ui_radio.cpp)
 void radioBuild(lv_obj_t *screen, lv_obj_t *scr);
 void radioDirty();
+// CHATTER's "Join on my radio": -1 = no button (radio not ready, or not a channel a name can join),
+// 0 = can join, 1 = already on the radio. Joining only talks to the radio; nothing goes to CoreScope.
+int chatterJoinState(const std::string &name);
+void chatterJoin(const std::string &name);
 void radioTick(bool visible);
 void radioOpenConv(const std::string &id);
 int radioUnread();
@@ -103,6 +108,5 @@ void askConfirm(const std::string &title, const std::string &text, const char *o
 void settingsBuild(lv_obj_t *screen);
 void settingsShow();   // (re)reads the settings into the page
 void settingsReset();  // the whole UI is being rebuilt
-void showWifiChange();  // the Wi-Fi network list, opened from SETTINGS (with a Cancel button)
 
 }  // namespace ui

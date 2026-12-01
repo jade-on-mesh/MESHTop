@@ -1,4 +1,4 @@
-// ScopeThing core model: portable C++ (no Arduino), shared by the panel firmware and the desktop simulator.
+// MESHtop core model: portable C++ (no Arduino), shared by the panel firmware and the desktop simulator.
 // Everything here runs on ONE thread (the UI loop). The network task only hands over parsed data.
 #pragma once
 #include <cstdint>
@@ -114,8 +114,8 @@ struct Watch {  // a node watched for @mentions
 };
 
 struct Settings {
-  std::string server = "https://corescope.chicagolandmesh.org";
-  std::string area = "Chicago, IL";
+  std::string server = "https://analyzer.cascadiamesh.org";
+  std::string area = "Seattle, WA";
   int radiusMi = 60;
   std::string watchRepeater;
   std::string myNodesText;   // comma list from the setup page
@@ -152,10 +152,13 @@ bool mentionMatch(const std::string &text, const std::string &name);
 class Model {
  public:
   Settings cfg;
-  LatLon center{41.8781, -87.6298};
-  std::string areaLabel = "Chicago, IL";
+  LatLon center{47.6062, -122.3321};
+  std::string areaLabel = "Seattle, WA";
   std::string repeaterKey, repeaterName;
   bool directoryReady = false;
+  // CoreScope is on but hasn't been reachable for a while: the map shows what your radio knows until it's back
+  bool radioFallback = false;
+  bool radioFeedsMap() const { return (cfg.radioOnly() || radioFallback) && !cfg.demo; }
 
   std::vector<Node, ExtAlloc<Node>> nodes;
   std::unordered_map<uint64_t, int, std::hash<uint64_t>, std::equal_to<uint64_t>, ExtAlloc<std::pair<const uint64_t, int>>> nodeIndex;
@@ -219,6 +222,7 @@ class Model {
   // channels
   void setChannels(std::vector<ChannelInfo> ch);
   void setHistory(const std::string &channel, std::vector<ChatMsg> msgs);
+  size_t chatCount() const;  // CHATTER messages kept, all channels
   static std::string chKey(const std::string &name);
 
   void raiseAlert(Alert a, const std::string &dedupe);
@@ -232,6 +236,7 @@ class Model {
   static Group groupOfType(const std::string &typeName, std::string &label);
 
  private:
+  void trimChats(const std::string &keep);
   std::unordered_map<std::string, int64_t> recentPaths_;
   std::unordered_map<std::string, int> hashCount_;
   std::unordered_map<std::string, int64_t> alertCooldown_;

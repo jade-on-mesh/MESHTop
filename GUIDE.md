@@ -96,8 +96,11 @@ The panel's own 8 corner screws aren't used. Keep them in case you ever go back 
    **STATUS** and use the settings page). Set:
    - **Area**: your city, zip code, or "lat, lon"
    - **Radius**: how many miles around it to watch
-   - **CoreScope server**: the default is the Chicagoland Mesh server. If your area runs its own CoreScope,
-     put its address here. Ask your local mesh group.
+   - **CoreScope server** (the analyzer): this build starts on **CascadiaMesh** and **Seattle, WA**. Pick your
+     region from the list (CascadiaMesh, Chicagoland, MSP Mesh, MeshCore CZ, EastMesh), on the SETTINGS tab or the
+     phone page. If your area's CoreScope isn't listed, choose **Not listed** and type its address.
+     Ask your local mesh group. To check an address, add `/api/observers` to it in a browser: if you see a list
+     of observers, MESHtop can use it.
    - **Time zone**, **theme** (auto day/night), **dimming**, **alerts**
    - On the panel, changes apply as soon as you make them. On the phone page, press **Save**.
 
@@ -156,6 +159,19 @@ To set it up:
 
 If it says *No LoRa module found*, check the module is seated the right way round and the switches are on WM.
 
+### No CoreScope in your area? No Wi-Fi?
+- **No Wi-Fi at all:** on the welcome screen, tap **Use without Wi-Fi (radio only)** and pair your radio on MESH.
+  The panel takes its clock from your radio and centres the map on your radio's position (set one in MESH > My
+  radio, or type your Area as "lat, lon" once you have the settings page). Join Wi-Fi later from **STATUS > Wi-Fi**.
+- **Data source** on the settings page decides where the map's data comes from: *CoreScope and my radio*,
+  *CoreScope only*, or *My radio only*. With **My radio only**, the panel never contacts CoreScope: the map shows
+  your radio's contacts (those that share a location) and a streak for every packet your radio hears. FEED and
+  CHATTER are hidden. Add an offline map pack (section 6) and the panel needs no internet at all.
+- **Automatic fallback:** with *CoreScope and my radio*, if CoreScope can't be reached for 2 minutes (no Wi-Fi,
+  wrong server address, server down) and your radio is connected, the map switches to what your radio knows.
+  The map's corner says "Data: your radio (CoreScope unreachable)", and it switches back by itself as soon as
+  CoreScope is live again.
+
 ## 6. Offline maps (optional)
 
 Offline maps make zooming instant and keep the map working without internet.
@@ -173,9 +189,9 @@ The setting used on the developer's panel: first switch **1 1**, second switch *
 ### Make a map pack for your area
 1. On your computer, install [Node.js](https://nodejs.org) (the LTS version).
 2. Download the **map pack maker** (`tools/mappack` in this repository, also in the release).
-3. Follow its [README](tools/mappack/README.md). The ready-made scripts make a Chicago pack; for anywhere
-   else, give it your area's coordinates and a distance. It draws the maps on your computer from
-   OpenStreetMap data (roughly 10 to 40 minutes).
+3. Double-click **make-my-map-pack** (`-windows.bat`, `-mac.command` or `-linux.sh`). It asks **where** (a city,
+   zip code or "lat, lon") and **how many miles around it**, shows the size, then draws the maps on your
+   computer from OpenStreetMap data (a few minutes for 40 miles). Details in its [README](tools/mappack/README.md).
 4. Copy the **`maps`** folder it makes to the top level of the microSD card.
 5. Put the card in the panel and restart it. **STATUS › Map card** should list your pack.
 

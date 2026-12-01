@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "core/servers.h"
 #include "ui_int.h"
 
 namespace ui {
@@ -220,8 +221,50 @@ static void settingsRebuild() {
   }
 
   c = section("WHERE TO WATCH");
-  textRow(c, "CoreScope server", &s.server, "The CoreScope for your region, e.g. https://corescope.chicagolandmesh.org", 120,
-          Settings().server.c_str());
+  {  // the analyzer: a list of the known ones, or type your own (the same list as the phone page)
+    std::string cur = s.server;
+    while (!cur.empty() && cur.back() == '/') cur.pop_back();
+    int n = (int)(sizeof KNOWN_SERVERS / sizeof KNOWN_SERVERS[0]), sel = n;
+    std::string opts;
+    for (int i = 0; i < n; i++) {
+      opts += KNOWN_SERVERS[i].name;
+      opts += "\n";
+      if (cur == KNOWN_SERVERS[i].url) sel = i;
+    }
+    opts += "Not listed: type its address";
+    lv_obj_t *r = row(c, "Analyzer (CoreScope)",
+                      sel == n ? ("Your own: " + s.server).c_str()
+                               : "Your region's CoreScope. Not listed? Pick the last line and type its address.");
+    lv_obj_t *dd = lv_dropdown_create(r);
+    lv_dropdown_set_options(dd, opts.c_str());
+    lv_dropdown_set_selected(dd, sel);
+    lv_obj_set_width(dd, 440);
+    lv_obj_set_style_text_font(dd, F14, 0);
+    lv_obj_set_style_bg_color(dd, lv_color_hex(C_BTN), 0);
+    lv_obj_set_style_text_color(dd, lv_color_hex(C_TEXT), 0);
+    lv_obj_set_style_border_color(dd, lv_color_hex(C_LINE), 0);
+    lv_obj_t *list = lv_dropdown_get_list(dd);
+    lv_obj_set_style_text_font(list, F16, 0);
+    lv_obj_set_style_bg_color(list, lv_color_hex(C_PANEL), 0);
+    lv_obj_set_style_text_color(list, lv_color_hex(C_TEXT), 0);
+    lv_obj_set_style_bg_color(list, lv_color_hex(C_ACC), (lv_style_selector_t)LV_PART_SELECTED | LV_STATE_CHECKED);
+    lv_obj_set_style_text_color(list, lv_color_hex(T.onAcc), (lv_style_selector_t)LV_PART_SELECTED | LV_STATE_CHECKED);
+    lv_obj_add_event_cb(dd, [](lv_event_t *e) {
+      uint32_t i = lv_dropdown_get_selected((lv_obj_t *)lv_event_get_target(e));
+      if (i < sizeof KNOWN_SERVERS / sizeof KNOWN_SERVERS[0]) {
+        cfg.s.server = KNOWN_SERVERS[i].url;
+        commit();
+        return;
+      }
+      askText("Analyzer address", "Your region's CoreScope, like https://analyzer.example.org. Ask your local mesh group.",
+              cfg.s.server.rfind("http", 0) == 0 ? cfg.s.server : "https://", 120, "Save", [](const std::string &t) {
+                if (t.size() < 10 || t.rfind("http", 0) != 0) return false;  // needs http:// or https://
+                cfg.s.server = t;
+                commit();
+                return true;
+              });
+    }, LV_EVENT_VALUE_CHANGED, nullptr);
+  }
   textRow(c, "Area", &s.area, "City, zip code, or \"lat, lon\". Example: Seattle, WA  or  47.61, -122.33", 60, Settings().area.c_str());
   numRow(c, "Radius", &s.radiusMi, 5, 300, 5, "mi");
   textRow(c, "Watch one repeater", &s.watchRepeater, "Repeater name. When set, only traffic through that repeater is shown. Leave empty for all.", 40);
@@ -325,7 +368,7 @@ static void settingsRebuild() {
   note(c, P->netInfo().c_str());
   {
     lv_obj_t *r = row(c, "Join a different network", "Pick it from the list and type its password here on the panel.");
-    lv_obj_t *b = mkBtn(r, LV_SYMBOL_WIFI "  Change", [](lv_event_t *) { showWifiChange(); }, nullptr, C_BTN, C_TEXT, F14);
+    lv_obj_t *b = mkBtn(r, LV_SYMBOL_WIFI "  Change", [](lv_event_t *) { showWifiSetup(); }, nullptr, C_BTN, C_TEXT, F14);
     lv_obj_set_height(b, 42);
     r = row(c, "Forget Wi-Fi", "Restarts the panel into setup, with the MESHtop-Setup hotspot.");
     b = mkBtn(r, "Forget", [](lv_event_t *) {

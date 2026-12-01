@@ -11,7 +11,7 @@ namespace store {
 
 struct DeviceCfg {
   st::Settings s;
-  std::string tz = "CST6CDT,M3.2.0,M11.1.0";  // POSIX TZ (US Central)
+  std::string tz = "PST8PDT,M3.2.0,M11.1.0";  // POSIX TZ (US Pacific: this fork starts on Seattle)
   std::string cartoKey;
   int brightness = 100;
 };
