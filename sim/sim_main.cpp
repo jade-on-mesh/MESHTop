@@ -1328,6 +1328,28 @@ int main(int argc, char **argv) {
   radio.setName("DudeTested Desk");
   run(500);
   check(radio.selfName == "DudeTested Desk", "rename");
+  // switching tabs over and over, in each data source mode, with the theme flipping now and then
+  {
+    static const char *tabNames[] = {"map", "feed", "chan", "mine", "mesh", "status", "settings"};
+    for (const char *mode : {"both", "radio", "corescope", "both"}) {
+      plat.setDataSource(mode);
+      for (int round = 0; round < 12; round++) {
+        for (const char *t : tabNames) {
+          ui::showScreenByName(t);
+          run(60);
+        }
+        if (round == 5) {
+          model.cfg.theme = model.cfg.theme == "day" ? "dark" : "day";
+          ui::themeChanged();
+        }
+      }
+    }
+    model.cfg.theme = "dark";
+    ui::themeChanged();
+    ui::showScreenByName("map");
+    run(300);
+    check(true, "tab switching stress (every tab, every data source, theme flips)");
+  }
   printf("%s (%d failed)\n", fails ? "SELF-CHECK FAILED" : "SELF-CHECK OK", fails);
   return fails ? 1 : 0;
 }

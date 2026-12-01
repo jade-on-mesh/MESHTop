@@ -361,6 +361,11 @@ static void buildEmojiPicker(lv_obj_t *parent) {
   lv_obj_set_size(emojiPanel, SCR_W, 276);
   lv_obj_align(emojiPanel, LV_ALIGN_BOTTOM_MID, 0, 0);
   const auto &cats = st::emoji::categories();
+  // built again on every theme change: start the tab labels afresh (the map points into emojiTabText, so
+  // all of it has to be in place before the map is made)
+  emojiTabText.clear();
+  emojiTabMap.clear();
+  emojiTabText.reserve(cats.size() + 1);
   for (auto &c : cats) emojiTabText.push_back(c.items.empty() ? std::string("?") : st::emoji::glyph(c.items[0]));
   int mag = st::emoji::single(0x1F50D);
   emojiTabText.push_back(mag >= 0 ? st::emoji::glyph(mag) : std::string(LV_SYMBOL_EYE_OPEN));

@@ -6,3 +6,4 @@ dependencies.lock
 sdkconfig.defaults
 sim/build/
 sim/out/
+sim/build-asan/

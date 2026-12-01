@@ -28,6 +28,11 @@
 #include "ui/ui.h"
 
 static std::string restartText;  // why the panel last started (noteRestart)
+static bool restartBad = false;   // ...and it wasn't on purpose
+
+// The UI (LVGL layout and drawing, colour emoji, the SETTINGS page) runs in Arduino's loop task. Its default
+// 8 KB stack is tight for that; a stack overflow there resets the panel.
+SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 
 #ifndef SCOPETHING_VERSION
 #define SCOPETHING_VERSION "2.1.2"
@@ -664,6 +669,7 @@ static void noteRestart() {
   p.putInt("rststreak", streak);
   p.end();
   restartText = why;
+  restartBad = bad;
   if (streak > 1) restartText += " (" + std::to_string(streak) + " times in a row)";
   Serial.printf("[main] started: %s (reset reason %d)\n", restartText.c_str(), (int)r);
 }
@@ -747,6 +753,7 @@ void setup() {
   }
   ui::begin(&model, &plat);
   plat.setBacklight(100);
+  if (restartBad) ui::radioResult(false, "MESHtop restarted by itself: " + restartText + ". Details on STATUS.");
 }
 
 void loop() {
@@ -777,7 +784,8 @@ void loop() {
   static uint32_t lastMem = 0;
   if (millis() - lastMem > 30000) {
     lastMem = millis();
-    Serial.printf("[mem] internal free %u (largest %u, lowest %u)  psram free %u  nodes %u  radio frames lost %u\n", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+    Serial.printf("[mem] UI stack left %u  internal free %u (largest %u, lowest %u)  psram free %u  nodes %u  radio frames lost %u\n",
+                  (unsigned)uxTaskGetStackHighWaterMark(nullptr), (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                   (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
                   (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM), (unsigned)model.nodes.size(), (unsigned)bleradio::droppedFrames());
   }
