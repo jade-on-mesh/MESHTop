@@ -171,7 +171,10 @@ static void task(void *) {
     }
     the_mesh.loop();
     rtc_clock.tick();
-    vTaskDelay(the_mesh.hasPendingWork() ? 1 : 2);
+    // Idle, look in every 10 ms: received packets wait in the SX1262 (its DIO1 interrupt sets a flag), so
+    // nothing is lost. Waking 500 times a second, the loop's reads of MeshCore's state in PSRAM competed with
+    // the display, which draws from PSRAM too, and slowed screen redraws.
+    vTaskDelay(pdMS_TO_TICKS(the_mesh.hasPendingWork() ? 1 : 10));
   }
 }
 

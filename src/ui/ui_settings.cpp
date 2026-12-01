@@ -196,9 +196,25 @@ static void freeCtxs() {
 // ---------------------------------------------------------------- the page
 static std::string dataSource;
 
+static std::string shownKey;  // what the page was last built from: rebuilt only when this changes
+
+static std::string pageKey(const PanelConfig &c) {
+  const Settings &s = c.s;
+  std::string k;
+  for (const std::string *v : {&s.server, &s.area, &s.watchRepeater, &s.theme, &s.mapStyle, &s.myNodesText, &s.mentionNames,
+                               &s.keywords, &s.radioName, &s.dimMode, &s.powerSave, &c.tz, &c.cartoKey})
+    k += *v + '\x1f';
+  for (int v : {s.radiusMi, s.quietMin, s.silentHours, s.radioPin, s.idleMin, c.brightness, (int)s.demo, (int)s.showControl,
+                (int)s.alertMyNodes, (int)s.mentionMyNodes, (int)s.alertNewNodes, (int)s.alertSound, (int)s.chatsToSd,
+                (int)s.phoneMode, (int)s.useCoreScope, (int)s.radioOn})
+    k += std::to_string(v) + ',';
+  return k + (P->powerSaver() ? "ps" : "") + P->netInfo();
+}
+
 static void settingsRebuild() {
   if (!setList) return;
   cfg = P->panelConfig();
+  shownKey = pageKey(cfg);
   freeCtxs();
   lv_obj_clean(setList);
   Settings &s = cfg.s;
@@ -411,6 +427,10 @@ void settingsBuild(lv_obj_t *s) {
 void settingsShow() {
   if (!setList) return;
   if (lv_obj_get_child_count(setList) == 0) keepScroll = 0;
+  // opening the tab again with nothing changed: keep the page as it is (rebuilding it took several times longer
+  // than drawing any other tab)
+  else if (pageKey(P->panelConfig()) == shownKey) return;
+  else keepScroll = lv_obj_get_scroll_y(setList);
   settingsRebuild();
 }
 
@@ -421,6 +441,7 @@ void settingsScrollForTest(int y) {
 }
 
 void settingsReset() {  // the UI is being rebuilt (theme change): the old objects are gone
+  shownKey.clear();
   setList = nullptr;
   setScreen = nullptr;
   freeCtxs();

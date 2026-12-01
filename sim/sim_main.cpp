@@ -1370,6 +1370,50 @@ int main(int argc, char **argv) {
   radio.setName("DudeTested Desk");
   run(500);
   check(radio.selfName == "DudeTested Desk", "rename");
+  // timings (host CPU, so only the relative sizes mean anything): switching to each tab, then a full redraw
+  if (getenv("SIM_BENCH")) {
+    using clk = std::chrono::steady_clock;
+    auto ms = [](clk::time_point a, clk::time_point b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
+    static const char *tabNames[] = {"map", "feed", "chan", "mine", "mesh", "status", "settings"};
+    plat.setDataSource("both");
+    for (int pass = 0; pass < 2; pass++)
+      for (const char *t : tabNames) {
+        auto t0 = clk::now();
+        ui::showScreenByName(t);
+        lv_refr_now(nullptr);
+        auto t1 = clk::now();
+        double redraw = 0;
+        for (int k = 0; k < 5; k++) {
+          lv_obj_invalidate(lv_screen_active());
+          auto a = clk::now();
+          lv_refr_now(nullptr);
+          redraw += ms(a, clk::now());
+        }
+        printf("BENCH pass %d %-9s switch+draw %7.2f ms   full redraw %7.2f ms\n", pass, t, ms(t0, t1), redraw / 5);
+      }
+    ui::radioOpenConvFor("c:0");
+    lv_refr_now(nullptr);
+    double r = 0;
+    for (int k = 0; k < 5; k++) {
+      lv_obj_invalidate(lv_screen_active());
+      auto a = clk::now();
+      lv_refr_now(nullptr);
+      r += ms(a, clk::now());
+    }
+    printf("BENCH chat with emoji full redraw %7.2f ms\n", r / 5);
+    auto a = clk::now();
+    ui::emojiPickerForTest();
+    lv_refr_now(nullptr);
+    printf("BENCH open emoji picker %7.2f ms\n", ms(a, clk::now()));
+    ui::emojiPickerForTest(true);
+    ui::showScreenByName("settings");
+    lv_refr_now(nullptr);
+    a = clk::now();
+    { st::PanelConfig pc = plat.panelConfig(); pc.s.radiusMi += 5; plat.setPanelConfig(pc); }
+    ui::showScreenByName("settings");
+    lv_refr_now(nullptr);
+    printf("BENCH settings change + rebuild %7.2f ms\n", ms(a, clk::now()));
+  }
   // switching tabs over and over, in each data source mode, with the theme flipping now and then
   {
     static const char *tabNames[] = {"map", "feed", "chan", "mine", "mesh", "status", "settings"};
