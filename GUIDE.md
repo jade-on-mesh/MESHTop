@@ -205,12 +205,18 @@ it. Write it again afterwards. Tiles the panel downloads while online aren't kep
 ## Emoji
 MESHtop shows emoji in colour wherever message text and names appear, including flags, skin tones, keycaps
 and combined ones like families. To add one to a message, tap the smiley button next to the text box: the
-keyboard turns into an emoji picker with categories along the top. **ABC** brings the keyboard back.
+keyboard turns into an emoji picker with categories along the top. Every emoji is there (about 4,000 counting
+skin tones):
+- **Search**: tap the magnifying glass and type a word, like *heart*, *cat*, *pizza* or *flag japan*. Tap an emoji
+  to add it; **Done** goes back to the picker.
+- **Skin tones**: press and hold a hand or person to choose its skin tone.
+- **ABC** brings the keyboard back.
 Emoji take several characters each on the air, so a message full of them hits the length limit sooner.
 
-The emoji pictures come with the **FULL** install. A panel that has only ever been updated with UPDATE files
-from before emoji support shows no emoji until it gets one FULL install (`0x0`). After that, updates keep
-them.
+The emoji pictures come with the **FULL** install. UPDATE files keep the pictures already on the panel. When a
+release has a new emoji pack (for example, search arrived after the first emoji release), flash the **EMOJI**
+file on its own, without erasing: `0x610000` for the normal install, `0x390000` for the LORA install. That
+keeps your settings and, on LORA, your built-in map.
 
 ## 7. A tour of the screen
 

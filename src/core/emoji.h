@@ -33,6 +33,13 @@ std::string glyph(int idx);                   // UTF-8 of entry idx's private-us
 std::string sequence(int idx);                // UTF-8 of entry idx's real emoji (U+FE0F added where it's usual)
 int single(uint32_t cp);                      // entry that is exactly this one code point, or -1
 
+// search by name and keyword (CLDR's English names, e.g. "thumbs up", "cat", "flag japan"): picker entries,
+// best match first. Every word typed has to start a word of the emoji's name or keywords.
+std::vector<uint16_t> search(const std::string &query, size_t max = 300);
+std::string name(int idx);  // the emoji's name ("thumbs up"), or empty
+// skin tone (and mixed skin tone) variants of a picker entry; empty if it has none
+std::vector<uint16_t> variants(int idx);
+
 struct Category {
   std::string name;
   std::vector<uint16_t> items;  // entries, in Unicode's order, without skin tone variants

@@ -187,12 +187,137 @@ static std::function<bool(const std::string &)> promptCb;
 // ---------------------------------------------------------------- emoji picker (in place of the keyboard)
 // The text box holds emoji as single private-use code points (core/emoji.h), so each one draws as one
 // picture and Backspace removes it whole; promptSubmit() turns them back into real emoji.
-static lv_obj_t *emojiPanel, *emojiTabs, *emojiScroll, *emojiGrid;
+// Tabs: the categories (every picture in the pack is in one, or is a skin tone of one), search, ABC, Backspace.
+// Press and hold an emoji that has skin tones to pick one.
+static lv_obj_t *emojiPanel, *emojiTabs;
 static int emojiCat = 0;
-static std::vector<std::string> emojiTabText, emojiGridText;
-static std::vector<const char *> emojiTabMap, emojiGridMap;
-static std::vector<uint16_t> emojiGridIdx;
+static std::vector<std::string> emojiTabText;
+static std::vector<const char *> emojiTabMap;
 static constexpr int EMOJI_COLS = 14;
+
+// a scrolling grid of emoji (the picker's, and the search results')
+struct EmojiGrid {
+  lv_obj_t *scroll = nullptr, *bm = nullptr;
+  std::vector<std::string> text;
+  std::vector<const char *> map;
+  std::vector<uint16_t> idx;
+  bool skipRelease = false;  // a long press opened the skin tones: don't also add the plain one
+};
+static EmojiGrid pickGrid, findGrid;
+static void emojiInsert(uint16_t e);
+static void emojiVariants(uint16_t e);
+
+static void gridFill(EmojiGrid &g, const std::vector<uint16_t> &items) {
+  g.text.clear();
+  g.map.clear();
+  g.idx = items;
+  if (items.empty()) {  // a buttonmatrix needs at least one button
+    g.map.push_back(" ");
+    g.map.push_back("");
+    lv_buttonmatrix_set_map(g.bm, g.map.data());
+    lv_buttonmatrix_set_button_ctrl_all(g.bm, LV_BUTTONMATRIX_CTRL_DISABLED);
+    lv_obj_set_height(g.bm, 8);
+    return;
+  }
+  g.text.reserve(items.size());
+  for (uint16_t e : items) g.text.push_back(st::emoji::glyph(e));
+  size_t rows = (items.size() + EMOJI_COLS - 1) / EMOJI_COLS;
+  for (size_t i = 0; i < rows * EMOJI_COLS; i++) {
+    if (i && i % EMOJI_COLS == 0) g.map.push_back("\n");
+    g.map.push_back(i < g.text.size() ? g.text[i].c_str() : " ");  // keep the last row's cells square
+  }
+  g.map.push_back("");
+  lv_buttonmatrix_set_map(g.bm, g.map.data());
+  lv_buttonmatrix_set_button_ctrl_all(g.bm, LV_BUTTONMATRIX_CTRL_NO_REPEAT);  // holding opens skin tones instead
+  for (size_t k = items.size(); k < rows * EMOJI_COLS; k++) lv_buttonmatrix_set_button_ctrl(g.bm, (uint32_t)k, LV_BUTTONMATRIX_CTRL_DISABLED);
+  lv_obj_set_height(g.bm, (int32_t)rows * 50 + 8);
+  lv_obj_scroll_to_y(g.scroll, 0, LV_ANIM_OFF);
+}
+static void gridBuild(EmojiGrid &g, lv_obj_t *parent, int x, int y, int w, int h) {
+  g.scroll = mkBox(parent, C_PANEL);
+  lv_obj_set_pos(g.scroll, x, y);
+  lv_obj_set_size(g.scroll, w, h);
+  lv_obj_add_flag(g.scroll, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scroll_dir(g.scroll, LV_DIR_VER);
+  g.bm = lv_buttonmatrix_create(g.scroll);
+  lv_obj_set_width(g.bm, w - 8);
+  lv_obj_set_pos(g.bm, 4, 0);
+  lv_obj_remove_flag(g.bm, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_flag(g.bm, LV_OBJ_FLAG_SCROLL_CHAIN_VER);
+  lv_obj_set_style_text_font(g.bm, &mt_font_28, 0);
+  lv_obj_set_style_pad_all(g.bm, 2, 0);
+  lv_obj_set_style_pad_gap(g.bm, 2, 0);
+  lv_obj_set_style_bg_opa(g.bm, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_border_width(g.bm, 0, 0);
+  lv_obj_set_style_bg_opa(g.bm, LV_OPA_TRANSP, LV_PART_ITEMS);
+  lv_obj_set_style_shadow_width(g.bm, 0, LV_PART_ITEMS);
+  lv_obj_set_style_bg_opa(g.bm, LV_OPA_COVER, (lv_style_selector_t)LV_PART_ITEMS | LV_STATE_PRESSED);
+  lv_obj_set_style_bg_color(g.bm, lv_color_hex(C_BTN), (lv_style_selector_t)LV_PART_ITEMS | LV_STATE_PRESSED);
+  lv_obj_add_event_cb(g.bm, [](lv_event_t *e) {
+    EmojiGrid *gr = (EmojiGrid *)lv_event_get_user_data(e);
+    uint32_t b = lv_buttonmatrix_get_selected_button(gr->bm);
+    if (gr->skipRelease) {
+      gr->skipRelease = false;
+      return;
+    }
+    if (b == LV_BUTTONMATRIX_BUTTON_NONE || b >= gr->idx.size()) return;
+    emojiInsert(gr->idx[b]);
+  }, LV_EVENT_VALUE_CHANGED, &g);
+  lv_obj_add_event_cb(g.bm, [](lv_event_t *e) {
+    EmojiGrid *gr = (EmojiGrid *)lv_event_get_user_data(e);
+    uint32_t b = lv_buttonmatrix_get_selected_button(gr->bm);
+    if (b == LV_BUTTONMATRIX_BUTTON_NONE || b >= gr->idx.size() || st::emoji::variants(gr->idx[b]).empty()) return;
+    gr->skipRelease = true;
+    emojiVariants(gr->idx[b]);
+  }, LV_EVENT_LONG_PRESSED, &g);
+  lv_obj_add_event_cb(g.bm, [](lv_event_t *e) {  // a drag that scrolled sends no release: start clean next time
+    ((EmojiGrid *)lv_event_get_user_data(e))->skipRelease = false;
+  }, LV_EVENT_PRESSED, &g);
+}
+
+// skin tones: a row over the picker with the plain emoji and every variant
+static lv_obj_t *varBack, *varRow;
+static std::vector<uint16_t> varIdx;
+static void emojiVariants(uint16_t e) {
+  varIdx.clear();
+  varIdx.push_back(e);
+  for (uint16_t v : st::emoji::variants(e)) varIdx.push_back(v);
+  lv_obj_clean(varRow);
+  for (size_t i = 0; i < varIdx.size(); i++) {
+    lv_obj_t *b = mkBtn(varRow, st::emoji::glyph(varIdx[i]).c_str(), [](lv_event_t *ev) {
+      size_t k = (size_t)(intptr_t)lv_event_get_user_data(ev);
+      if (k < varIdx.size()) emojiInsert(varIdx[k]);
+      hide(varBack, true);
+    }, (void *)(intptr_t)i, C_BTN, C_TEXT, &mt_font_28);
+    lv_obj_set_size(b, 54, 54);
+  }
+  hide(varBack, false);
+  lv_obj_move_foreground(varBack);
+}
+
+// search: the top of the screen becomes a search box and results; the keyboard types into it
+static lv_obj_t *findPanel, *findTa, *findMsg, *findNote;
+static lv_timer_t *findTimer;
+static bool findMode = false;
+static void findRun() {
+  std::string q = lv_textarea_get_text(findTa);
+  auto res = st::emoji::search(q, 280);
+  gridFill(findGrid, res);
+  lv_label_set_text(findNote, q.empty() ? "Type a word: heart, cat, pizza, thumbs, flag japan..."
+                              : res.empty() ? "No emoji found. Try another word."
+                                            : "");
+  hide(findNote, !res.empty());
+}
+static void findShowMsg() {
+  std::string t = lv_textarea_get_text(promptTa);
+  lv_label_set_text(findMsg, t.empty() ? "Your message is empty so far." : ("Your message: " + t).c_str());
+}
+static void emojiFind(bool on);
+static void emojiInsert(uint16_t e) {
+  lv_textarea_add_text(promptTa, st::emoji::glyph(e).c_str());
+  if (findMode) findShowMsg();
+}
+
 static void emojiShowCat(int c) {
   const auto &cats = st::emoji::categories();
   if (cats.empty()) return;
@@ -200,36 +325,45 @@ static void emojiShowCat(int c) {
   lv_buttonmatrix_set_button_ctrl_all(emojiTabs, LV_BUTTONMATRIX_CTRL_CHECKABLE);
   lv_buttonmatrix_set_one_checked(emojiTabs, true);
   lv_buttonmatrix_set_button_ctrl(emojiTabs, emojiCat, LV_BUTTONMATRIX_CTRL_CHECKED);
-  const auto &items = cats[emojiCat].items;
-  emojiGridText.clear();
-  emojiGridMap.clear();
-  emojiGridIdx.assign(items.begin(), items.end());
-  emojiGridText.reserve(items.size());
-  for (uint16_t e : items) emojiGridText.push_back(st::emoji::glyph(e));
-  for (size_t i = 0; i < emojiGridText.size(); i++) {
-    if (i && i % EMOJI_COLS == 0) emojiGridMap.push_back("\n");
-    emojiGridMap.push_back(emojiGridText[i].c_str());
-  }
-  size_t rows = (items.size() + EMOJI_COLS - 1) / EMOJI_COLS;
-  for (size_t k = items.size(); k < rows * EMOJI_COLS; k++) emojiGridMap.push_back(" ");  // keep the last row's cells square
-  emojiGridMap.push_back("");
-  lv_buttonmatrix_set_map(emojiGrid, emojiGridMap.data());
-  for (size_t k = items.size(); k < rows * EMOJI_COLS; k++) lv_buttonmatrix_set_button_ctrl(emojiGrid, (uint32_t)k, LV_BUTTONMATRIX_CTRL_DISABLED);
-  lv_obj_set_height(emojiGrid, (int32_t)rows * 50 + 8);
-  lv_obj_scroll_to_y(emojiScroll, 0, LV_ANIM_OFF);
+  int nc = (int)cats.size();
+  for (int k = nc; k < nc + 3; k++) lv_buttonmatrix_clear_button_ctrl(emojiTabs, k, LV_BUTTONMATRIX_CTRL_CHECKABLE);
+  gridFill(pickGrid, std::vector<uint16_t>(cats[emojiCat].items.begin(), cats[emojiCat].items.end()));
 }
 static void emojiPicker(bool show) {
   if (show && st::emoji::categories().empty()) return;
+  if (findMode) emojiFind(false);
   hide(emojiPanel, !show);
   hide(promptKb, show);
+  if (varBack) hide(varBack, true);
   if (show) emojiShowCat(emojiCat);
 }
+static void emojiFind(bool on) {
+  findMode = on;
+  hide(findPanel, !on);
+  if (varBack) hide(varBack, true);
+  if (on) {
+    lv_textarea_set_text(findTa, "");
+    findShowMsg();
+    findRun();
+    hide(emojiPanel, true);
+    hide(promptKb, false);
+    lv_keyboard_set_textarea(promptKb, findTa);
+    lv_obj_move_foreground(findPanel);
+  } else {
+    lv_keyboard_set_textarea(promptKb, promptTa);
+    hide(emojiPanel, false);  // back to the picker
+    hide(promptKb, true);
+  }
+}
+
 static void buildEmojiPicker(lv_obj_t *parent) {
   emojiPanel = mkBox(parent, C_PANEL);
   lv_obj_set_size(emojiPanel, SCR_W, 276);
   lv_obj_align(emojiPanel, LV_ALIGN_BOTTOM_MID, 0, 0);
   const auto &cats = st::emoji::categories();
   for (auto &c : cats) emojiTabText.push_back(c.items.empty() ? std::string("?") : st::emoji::glyph(c.items[0]));
+  int mag = st::emoji::single(0x1F50D);
+  emojiTabText.push_back(mag >= 0 ? st::emoji::glyph(mag) : std::string(LV_SYMBOL_EYE_OPEN));
   for (auto &t : emojiTabText) emojiTabMap.push_back(t.c_str());
   emojiTabMap.push_back("ABC");
   emojiTabMap.push_back(LV_SYMBOL_BACKSPACE);
@@ -238,7 +372,7 @@ static void buildEmojiPicker(lv_obj_t *parent) {
   lv_buttonmatrix_set_map(emojiTabs, emojiTabMap.data());
   lv_obj_set_size(emojiTabs, SCR_W, 52);
   lv_obj_set_pos(emojiTabs, 0, 0);
-  lv_obj_set_style_text_font(emojiTabs, &mt_font_24, 0);
+  lv_obj_set_style_text_font(emojiTabs, &mt_font_20, 0);
   lv_obj_set_style_pad_all(emojiTabs, 4, 0);
   lv_obj_set_style_pad_gap(emojiTabs, 4, 0);
   lv_obj_set_style_bg_color(emojiTabs, lv_color_hex(C_PANEL), 0);
@@ -252,34 +386,68 @@ static void buildEmojiPicker(lv_obj_t *parent) {
     int nc = (int)st::emoji::categories().size();
     if (b == LV_BUTTONMATRIX_BUTTON_NONE) return;
     if ((int)b < nc) emojiShowCat((int)b);
-    else if ((int)b == nc) emojiPicker(false);
+    else if ((int)b == nc) emojiFind(true);
+    else if ((int)b == nc + 1) emojiPicker(false);
     else lv_textarea_delete_char(promptTa);
   }, LV_EVENT_VALUE_CHANGED, nullptr);
-  emojiScroll = mkBox(emojiPanel, C_PANEL);
-  lv_obj_set_pos(emojiScroll, 0, 54);
-  lv_obj_set_size(emojiScroll, SCR_W, 276 - 54);
-  lv_obj_add_flag(emojiScroll, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_set_scroll_dir(emojiScroll, LV_DIR_VER);
-  emojiGrid = lv_buttonmatrix_create(emojiScroll);
-  lv_obj_set_width(emojiGrid, SCR_W - 8);
-  lv_obj_set_pos(emojiGrid, 4, 0);
-  lv_obj_remove_flag(emojiGrid, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_add_flag(emojiGrid, LV_OBJ_FLAG_SCROLL_CHAIN_VER);
-  lv_obj_set_style_text_font(emojiGrid, &mt_font_28, 0);
-  lv_obj_set_style_pad_all(emojiGrid, 2, 0);
-  lv_obj_set_style_pad_gap(emojiGrid, 2, 0);
-  lv_obj_set_style_bg_opa(emojiGrid, LV_OPA_TRANSP, 0);
-  lv_obj_set_style_border_width(emojiGrid, 0, 0);
-  lv_obj_set_style_bg_opa(emojiGrid, LV_OPA_TRANSP, LV_PART_ITEMS);
-  lv_obj_set_style_shadow_width(emojiGrid, 0, LV_PART_ITEMS);
-  lv_obj_set_style_bg_opa(emojiGrid, LV_OPA_COVER, (lv_style_selector_t)LV_PART_ITEMS | LV_STATE_PRESSED);
-  lv_obj_set_style_bg_color(emojiGrid, lv_color_hex(C_BTN), (lv_style_selector_t)LV_PART_ITEMS | LV_STATE_PRESSED);
-  lv_obj_add_event_cb(emojiGrid, [](lv_event_t *) {
-    uint32_t b = lv_buttonmatrix_get_selected_button(emojiGrid);
-    if (b == LV_BUTTONMATRIX_BUTTON_NONE || b >= emojiGridIdx.size()) return;
-    lv_textarea_add_text(promptTa, st::emoji::glyph(emojiGridIdx[b]).c_str());
-  }, LV_EVENT_VALUE_CHANGED, nullptr);
+  gridBuild(pickGrid, emojiPanel, 0, 54, SCR_W, 276 - 54);
   hide(emojiPanel, true);
+
+  // skin tones pop-up (tap anywhere else to close it)
+  varBack = mkBox(parent, 0x000000, LV_OPA_50);
+  lv_obj_set_size(varBack, SCR_W, SCR_H);
+  lv_obj_add_flag(varBack, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(varBack, [](lv_event_t *) { hide(varBack, true); }, LV_EVENT_CLICKED, nullptr);
+  varRow = mkBox(varBack, C_PANEL);
+  lv_obj_set_size(varRow, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+  lv_obj_set_style_max_width(varRow, SCR_W - 20, 0);
+  lv_obj_align(varRow, LV_ALIGN_TOP_MID, 0, 120);
+  lv_obj_set_style_radius(varRow, 14, 0);
+  lv_obj_set_style_border_width(varRow, 1, 0);
+  lv_obj_set_style_border_color(varRow, lv_color_hex(C_LINE), 0);
+  lv_obj_set_style_pad_all(varRow, 8, 0);
+  lv_obj_set_style_pad_gap(varRow, 6, 0);
+  lv_obj_set_flex_flow(varRow, LV_FLEX_FLOW_ROW_WRAP);
+  lv_obj_add_flag(varRow, LV_OBJ_FLAG_CLICKABLE);  // taps between buttons don't close it
+  hide(varBack, true);
+
+  // search panel (covers the message box while open)
+  findPanel = mkBox(parent, C_BG);
+  lv_obj_set_pos(findPanel, 0, 0);
+  lv_obj_set_size(findPanel, SCR_W, SCR_H - 276);
+  lv_obj_add_flag(findPanel, LV_OBJ_FLAG_CLICKABLE);
+  findTa = lv_textarea_create(findPanel);
+  lv_textarea_set_one_line(findTa, true);
+  lv_textarea_set_max_length(findTa, 40);
+  lv_textarea_set_placeholder_text(findTa, "Search emoji");
+  lv_obj_set_pos(findTa, 10, 8);
+  lv_obj_set_size(findTa, 640, 48);
+  lv_obj_set_style_text_font(findTa, &mt_font_20, 0);
+  lv_obj_set_style_bg_color(findTa, lv_color_hex(C_PANEL), 0);
+  lv_obj_set_style_text_color(findTa, lv_color_hex(C_TEXT), 0);
+  lv_obj_set_style_text_color(findTa, lv_color_hex(C_DIM), LV_PART_TEXTAREA_PLACEHOLDER);
+  lv_obj_add_state(findTa, LV_STATE_FOCUSED);
+  findTimer = lv_timer_create([](lv_timer_t *t) {
+    lv_timer_pause(t);
+    if (findMode) findRun();
+  }, 250, nullptr);
+  lv_timer_pause(findTimer);
+  lv_obj_add_event_cb(findTa, [](lv_event_t *) {
+    lv_timer_reset(findTimer);
+    lv_timer_resume(findTimer);
+  }, LV_EVENT_VALUE_CHANGED, nullptr);
+  lv_obj_t *done = mkBtn(findPanel, "Done", [](lv_event_t *) { emojiFind(false); }, nullptr, C_ACC, T.onAcc, &mt_font_18);
+  lv_obj_set_pos(done, 662, 8);
+  lv_obj_set_size(done, 128, 48);
+  findMsg = mkLabel(findPanel, &mt_font_14, C_DIM, "");
+  lv_obj_set_pos(findMsg, 12, 62);
+  lv_obj_set_width(findMsg, SCR_W - 24);
+  oneLine(findMsg);
+  gridBuild(findGrid, findPanel, 0, 84, SCR_W, SCR_H - 276 - 86);
+  lv_obj_set_style_bg_color(findGrid.scroll, lv_color_hex(C_BG), 0);
+  findNote = mkLabel(findPanel, &mt_font_16, C_DIM, "");
+  lv_obj_set_pos(findNote, 14, 100);
+  hide(findPanel, true);
 }
 
 static void promptClose() {
@@ -383,8 +551,14 @@ static void buildOverlays(lv_obj_t *scr) {
   lv_obj_align(promptKb, LV_ALIGN_BOTTOM_MID, 0, 0);
   lv_keyboard_set_textarea(promptKb, promptTa);
   lv_obj_set_style_text_font(promptKb, F18, 0);
-  lv_obj_add_event_cb(promptKb, [](lv_event_t *) { promptSubmit(); }, LV_EVENT_READY, nullptr);
-  lv_obj_add_event_cb(promptKb, [](lv_event_t *) { promptClose(); }, LV_EVENT_CANCEL, nullptr);
+  lv_obj_add_event_cb(promptKb, [](lv_event_t *) {
+    if (findMode) emojiFind(false);  // searching emoji: Enter goes back to the picker, it doesn't send
+    else promptSubmit();
+  }, LV_EVENT_READY, nullptr);
+  lv_obj_add_event_cb(promptKb, [](lv_event_t *) {
+    if (findMode) emojiFind(false);
+    else promptClose();
+  }, LV_EVENT_CANCEL, nullptr);
   buildEmojiPicker(promptPanel);
   hide(promptPanel, true);
 
@@ -2604,6 +2778,28 @@ void focusResultForTest(int which) { focusOn(which); }
 void quickRepliesForTest(bool open) {
   if (open) lv_dropdown_open(quickRow);
   else lv_dropdown_close(quickRow);
+}
+void emojiSearchForTest(const char *q) {
+  if (!q) {
+    promptClose();
+    return;
+  }
+  openComposeWith("Lunch? ");
+  emojiPicker(true);
+  emojiFind(true);
+  lv_textarea_set_text(findTa, q);
+  findRun();
+}
+void emojiTonesForTest(bool open) {
+  if (!open) {
+    promptClose();
+    return;
+  }
+  openComposeWith("");
+  emojiPicker(true);
+  emojiShowCat(1);  // People
+  int thumbs = st::emoji::single(0x1F44D);
+  if (thumbs >= 0) emojiVariants((uint16_t)thumbs);
 }
 void emojiPickerForTest(bool close) {
   if (close) {

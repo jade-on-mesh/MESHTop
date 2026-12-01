@@ -45,7 +45,7 @@ The **crowpanel7_lora** build also compiles MeshCore's own dependencies: [RadioL
   identifying User-Agent).
 
 
-**Emoji.** The colour emoji pictures in `data/emoji.bin` are [Twemoji](https://github.com/jdecked/twemoji) (Copyright Twitter / X and other contributors), licensed [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/); they were resized to 32 px and reduced to 64 colours. Emoji categories and order for the picker come from [iamcal/emoji-data](https://github.com/iamcal/emoji-data) (MIT).
+**Emoji.** The colour emoji pictures in `data/emoji.bin` are [Twemoji](https://github.com/jdecked/twemoji) (Copyright Twitter / X and other contributors), licensed [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/); they were resized to 32 px and reduced to 64 colours. Emoji categories and order for the picker come from [iamcal/emoji-data](https://github.com/iamcal/emoji-data) (MIT); emoji names and search keywords from the Unicode [CLDR](https://github.com/unicode-org/cldr-json) English annotations (Unicode License v3).
 
 **Hardware.** The SX1262 wireless-module pin map for the CrowPanel Advance 4.3/5/7" slot (V1.3-V1.5) is from Elecrow's lesson 07, "LoRaWAN AT Commands", for those boards.
 ## Tools mentioned in the install steps (not shipped)

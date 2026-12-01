@@ -1,6 +1,7 @@
 #include "emoji.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstring>
 
 #include "pstr.h"  // ExtAlloc: the tables live in external RAM on the panel
@@ -21,6 +22,10 @@ static XVec<uint32_t> keyStart;
 static XVec<uint32_t> byFirst;   // entries sorted by first key code point, longest first within one
 static XVec<uint32_t> idx;       // per entry: offset, length of its PNG
 static std::vector<Category> cats;
+static XVec<char> nameText;                        // all names back to back: "name|kw|kw..."
+static XVec<uint32_t> nameEntry, nameStart, nameLen;  // per named entry: emoji, where its text is, how long
+static XVec<uint16_t> varData;                     // variant lists back to back
+static XVec<uint32_t> varEntry, varStart, varCount;
 
 static uint32_t le32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 
@@ -32,8 +37,11 @@ const std::vector<Category> &categories() { return cats; }
 bool load(ReadFn read) {
   ok = false;
   rd = std::move(read);
-  uint8_t h[44];
-  if (!rd || !rd(0, sizeof h, h) || memcmp(h, "MTEMOJI1", 8) != 0 || le32(h + 8) != 1) return false;
+  uint8_t h[60];
+  if (!rd || !rd(0, 44, h) || memcmp(h, "MTEMOJI1", 8) != 0) return false;
+  uint32_t version = le32(h + 8);
+  if (version != 1 && version != 2) return false;
+  if (version == 2 && !rd(0, 60, h)) return false;
   n = le32(h + 12);
   size = le32(h + 16);
   uint32_t seqOff = le32(h + 20), seqLen = le32(h + 24), pickOff = le32(h + 28), pickLen = le32(h + 32);
@@ -97,8 +105,127 @@ bool load(ReadFn read) {
       cats.push_back(std::move(cat));
     }
   }
+  // version 2: names (search) and skin tone variants
+  nameText.clear();
+  nameEntry.clear();
+  nameStart.clear();
+  nameLen.clear();
+  varData.clear();
+  varEntry.clear();
+  varStart.clear();
+  varCount.clear();
+  if (version == 2) {
+    uint32_t nOff = le32(h + 44), nLen = le32(h + 48), vOff = le32(h + 52), vLen = le32(h + 56);
+    if (nLen && nLen < 1000000) {
+      XVec<uint8_t> b2(nLen);
+      if (rd(nOff, nLen, b2.data()) && nLen >= 2) {
+        uint32_t cnt = b2[0] | b2[1] << 8;
+        size_t q = 2;
+        nameText.reserve(nLen);
+        for (uint32_t i = 0; i < cnt && q + 3 <= nLen; i++) {
+          uint32_t e = b2[q] | b2[q + 1] << 8;
+          uint8_t l = b2[q + 2];
+          q += 3;
+          if (q + l > nLen) break;
+          nameEntry.push_back(e);
+          nameStart.push_back((uint32_t)nameText.size());
+          nameLen.push_back(l);
+          nameText.insert(nameText.end(), (const char *)&b2[q], (const char *)&b2[q] + l);
+          q += l;
+        }
+      }
+    }
+    if (vLen && vLen < 1000000) {
+      XVec<uint8_t> b3(vLen);
+      if (rd(vOff, vLen, b3.data()) && vLen >= 2) {
+        uint32_t cnt = b3[0] | b3[1] << 8;
+        size_t q = 2;
+        for (uint32_t i = 0; i < cnt && q + 3 <= vLen; i++) {
+          uint32_t e = b3[q] | b3[q + 1] << 8;
+          uint8_t k = b3[q + 2];
+          q += 3;
+          if (q + 2u * k > vLen) break;
+          varEntry.push_back(e);
+          varStart.push_back((uint32_t)varData.size());
+          varCount.push_back(k);
+          for (int j = 0; j < k; j++, q += 2) varData.push_back((uint16_t)(b3[q] | b3[q + 1] << 8));
+        }
+      }
+    }
+  }
   ok = true;
   return true;
+}
+
+std::vector<uint16_t> variants(int i) {
+  std::vector<uint16_t> out;
+  auto it = std::lower_bound(varEntry.begin(), varEntry.end(), (uint32_t)i);
+  if (it == varEntry.end() || *it != (uint32_t)i) return out;
+  size_t k = it - varEntry.begin();
+  out.assign(varData.begin() + varStart[k], varData.begin() + varStart[k] + varCount[k]);
+  return out;
+}
+
+std::string name(int i) {
+  auto it = std::lower_bound(nameEntry.begin(), nameEntry.end(), (uint32_t)i);
+  if (it == nameEntry.end() || *it != (uint32_t)i) return "";
+  size_t k = it - nameEntry.begin();
+  std::string t(nameText.data() + nameStart[k], nameLen[k]);
+  size_t bar = t.find('|');
+  return bar == std::string::npos ? t : t.substr(0, bar);
+}
+
+static std::vector<std::string> words(const std::string &s) {
+  std::vector<std::string> w;
+  std::string cur;
+  for (char ch : s) {
+    unsigned char c = (unsigned char)ch;
+    if (isalnum(c) || c >= 0x80 || c == '+' || c == '#' || c == '*') cur += (char)tolower(c);
+    else if (!cur.empty()) {
+      w.push_back(cur);
+      cur.clear();
+    }
+  }
+  if (!cur.empty()) w.push_back(cur);
+  return w;
+}
+
+std::vector<uint16_t> search(const std::string &query, size_t max) {
+  std::vector<uint16_t> out;
+  std::vector<std::string> q = words(query);
+  if (!ok || q.empty() || nameEntry.empty()) return out;
+  std::string ql;
+  for (auto &w : q) ql += (ql.empty() ? "" : " ") + w;
+  std::vector<std::pair<int, uint16_t>> hits;  // score (lower is better), emoji
+  for (size_t k = 0; k < nameEntry.size(); k++) {
+    std::string t(nameText.data() + nameStart[k], nameLen[k]);
+    size_t bar = t.find('|');
+    std::string nm = bar == std::string::npos ? t : t.substr(0, bar);
+    std::vector<std::string> nw = words(nm), all = words(t);
+    bool every = true, allInName = true;
+    for (auto &w : q) {
+      auto starts = [&](const std::vector<std::string> &v) {
+        for (auto &x : v)
+          if (x.compare(0, w.size(), w) == 0) return true;
+        return false;
+      };
+      if (!starts(all)) {
+        every = false;
+        break;
+      }
+      if (!starts(nw)) allInName = false;
+    }
+    if (!every) continue;
+    int score = nm == ql ? 0 : nm.compare(0, ql.size(), ql) == 0 ? 1 : allInName ? 2 : 3;
+    score = score * 4096 + (int)std::min<size_t>(nm.size(), 4095);  // shorter names first within a rank
+    hits.push_back({score, (uint16_t)nameEntry[k]});
+  }
+  std::stable_sort(hits.begin(), hits.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
+  for (auto &h : hits) {
+    if (out.size() >= max) break;
+    out.push_back(h.second);
+  }
+  return out;
 }
 
 bool png(int i, std::vector<uint8_t> &out) {

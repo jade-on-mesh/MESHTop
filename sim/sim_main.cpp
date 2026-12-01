@@ -519,7 +519,25 @@ int main(int argc, char **argv) {
     check(st::displayText("@[Desk " + flag + "] hi " + heart).find("Desk") != std::string::npos &&
               glyphs(st::displayText(heart)) == 1,
           "displayText keeps emoji");
-    check(st::emoji::categories().size() == 9 && !st::emoji::categories()[0].items.empty(), "emoji picker categories");
+    check(st::emoji::categories().size() == 10 && !st::emoji::categories()[0].items.empty(), "emoji picker categories");
+    {  // every picture in the pack can be picked: in a category, or a skin tone of one
+      std::vector<bool> seen(st::emoji::count(), false);
+      for (auto &c : st::emoji::categories())
+        for (uint16_t e : c.items) {
+          seen[e] = true;
+          for (uint16_t v : st::emoji::variants(e)) seen[v] = true;
+        }
+      check(std::count(seen.begin(), seen.end(), true) == st::emoji::count(), "every emoji in the pack is in the picker");
+    }
+    auto first = [](const char *q) {
+      auto r = st::emoji::search(q, 5);
+      return r.empty() ? std::string() : st::emoji::name(r[0]);
+    };
+    check(first("pizza") == "pizza" && first("thumbs") == "thumbs up" && first("red heart") == "red heart" &&
+              st::emoji::search("flag jap", 5).size() >= 1 && st::emoji::search("zzqx", 5).empty(),
+          "emoji search finds pizza, thumbs up, red heart, flag: japan");
+    int thumbs = st::emoji::single(0x1F44D);
+    check(thumbs >= 0 && st::emoji::variants(thumbs).size() == 5, "thumbs up has 5 skin tones");
   }
   ui::begin(&model, &plat);
   radio.setState(st::R_CONNECTING, "Connecting to MeshCore-DudeXIAO...");
@@ -631,6 +649,16 @@ int main(int argc, char **argv) {
   shot("15c-emoji-picker");
   ui::emojiPickerForTest(true);
   run(300);
+  ui::emojiSearchForTest("pizza");
+  run(600);
+  shot("15e-emoji-search");
+  ui::emojiSearchForTest(nullptr);
+  run(200);
+  ui::emojiTonesForTest(true);
+  run(400);
+  shot("15f-emoji-skin-tones");
+  ui::emojiTonesForTest(false);
+  run(800);  // whole seconds in all: the later trace check reads a once-a-second counter
   ui::showRadioSection("people");
   run(400);
   radio.requestStatus(radio.contacts[1].key);
