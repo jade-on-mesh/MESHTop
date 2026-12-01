@@ -66,6 +66,7 @@ class Platform {
   virtual std::string cardInfo() { return ""; }  // STATUS "Map card" line
   virtual std::string version() = 0;
   virtual std::string lastRestart() { return ""; }  // why the panel last started, in plain words (STATUS)
+  virtual bool powerSaver() { return false; }       // power saver active right now (Settings::powerSave)
 
   // MeshThing (companion radio over Bluetooth)
   virtual Companion *radio() { return nullptr; }

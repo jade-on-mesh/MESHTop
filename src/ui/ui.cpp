@@ -1090,6 +1090,7 @@ static void renderStatus() {
     std::string v = "MESHtop " + P->version() + " for CrowPanel 7\"";
     std::string why = P->lastRestart();
     if (!why.empty()) v += "  |  last start: " + why;
+    if (P->powerSaver()) v += "  |  power saver on";
     if (v != lv_label_get_text(stInfo[6])) {  // long: it scrolls, so only set it when it changes
       lv_label_set_long_mode(stInfo[6], LV_LABEL_LONG_SCROLL_CIRCULAR);
       lv_label_set_text(stInfo[6], v.c_str());

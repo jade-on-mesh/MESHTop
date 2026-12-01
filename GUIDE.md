@@ -264,7 +264,8 @@ CHATTER and FEED show everything.
 | Problem | What to try |
 |---|---|
 | The panel keeps restarting after install | Flashed at the wrong address. Erase, then flash the FULL file at `0x0`. |
-| The panel restarts on its own now and then | **STATUS** shows why it last started. *Power dipped too low* means the USB cable or power supply can't keep up (the LoRa radio draws extra when it transmits): use a short, good cable and a 2 A supply. *Crashed* or *froze*: send the serial log with a bug report. |
+| The panel restarts on its own now and then | **STATUS** shows why it last started. *Power dipped too low* means the USB cable, power supply or battery can't keep up (the LoRa radio draws extra when it transmits): use a short, good cable and a 2 A supply. *Crashed* or *froze*: send the serial log with a bug report. |
+| Flickers or restarts on battery | The battery can't supply the panel's peaks (the backlight, and Wi-Fi and LoRa transmitting). Set **SETTINGS > Display > Power saver** to **On**: a dimmer screen and lower Wi-Fi and radio transmit power (LoRa at most 17 dBm). On **Auto** (the default) it turns on by itself after a restart from a power dip. A bigger battery that can deliver 2 A helps most. |
 | Settings gone after an update | The flasher erased first. For updates, flash the UPDATE file at `0x10000` without Erase. |
 | "No card found" | Check the switches (section 6), and that the card is FAT32 or exFAT. |
 | The radio won't connect | Disconnect it from the phone app, check the PIN, and restart the panel. Make sure the radio has Companion Radio **(BLE)** firmware. |

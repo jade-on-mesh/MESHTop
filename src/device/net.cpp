@@ -893,6 +893,23 @@ static void saveLowTx(bool on) {
   p.putBool("lowtx", on);
   p.end();
 }
+// Power saver: Wi-Fi transmit bursts are among the panel's biggest current peaks, enough to brown out a
+// weak battery. The network task applies the wanted power while connected (a new connection resets it).
+static std::atomic<bool> psWant{false};
+static std::atomic<int> psApplied{-1};
+void setPowerSave(bool on) { psWant = on; }
+static void applyWifiPower() {
+  if (WiFi.status() != WL_CONNECTED) {
+    psApplied = -1;
+    return;
+  }
+  int want = psWant ? 1 : 0;
+  if (psApplied == want) return;
+  WiFi.setTxPower(want || lowTxSaved() ? WIFI_POWER_8_5dBm : WIFI_POWER_19_5dBm);
+  psApplied = want;
+  Serial.printf("[wifi] transmit power %s\n", want ? "lowered (power saver)" : "normal");
+}
+
 static bool tryJoin(const std::string &ssid, const std::string &pass, bool lowTx, int ms) {
   WiFi.disconnect(false, false);
   delay(150);
@@ -1044,6 +1061,7 @@ static void task(void *) {
 
   for (;;) {
     hasCarto = !cfg.cartoKey.empty();
+    applyWifiPower();
     if (portal) {
       wm.process();
       // setup requests from the panel's own Wi-Fi picker work while the hotspot is up

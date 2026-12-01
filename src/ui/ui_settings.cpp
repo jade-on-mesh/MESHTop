@@ -325,6 +325,11 @@ static void settingsRebuild() {
   numRow(c, "Brightness", &cfg.brightness, 10, 100, 10, "%");
   numRow(c, "Back to the map when untouched for", &s.idleMin, 0, 240, 5, "min", "0 = never.");
   choiceRow(c, "Dim when untouched", &s.dimMode, {{"auto", "At night"}, {"always", "Always"}, {"off", "Never"}});
+  choiceRow(c, "Power saver", &s.powerSave, {{"auto", "Auto"}, {"on", "On"}, {"off", "Off"}},
+            P->powerSaver() ? "On now: dimmer screen, lower Wi-Fi and radio power. For batteries and weak power supplies. Auto turns it "
+                              "on after the panel restarts from a power dip."
+                            : "For batteries and weak power supplies: dimmer screen, lower Wi-Fi and radio power, so the panel doesn't "
+                              "flicker or restart. Auto turns it on after the panel restarts from a power dip.");
   {
     static const Choice zones[] = {{"PST8PDT,M3.2.0,M11.1.0", "US Pacific"},     {"MST7MDT,M3.2.0,M11.1.0", "US Mountain"},
                                    {"MST7", "US Arizona"},                       {"CST6CDT,M3.2.0,M11.1.0", "US Central"},

@@ -57,6 +57,7 @@ void configure(bool on, uint32_t p, const std::string &filter) {
   nameFilter = filter;
 }
 void forget() { forgetReq = true; }
+void setPowerSave(bool) {}  // the radio is a separate device with its own power
 
 class Callbacks : public NimBLEClientCallbacks {
   void onDisconnect(NimBLEClient *, int reason) override {

@@ -61,6 +61,7 @@ void load(DeviceCfg &c, Lists &l) {
   s.chatsToSd = p.getBool("chatsd", s.chatsToSd);
   s.phoneMode = p.getBool("phone", s.phoneMode);
   s.alertSound = p.getBool("sound", s.alertSound);
+  s.powerSave = getS(p, "psave", s.powerSave);
   s.demo = p.getBool("demo", s.demo);
   s.mutedChannels = getS(p, "muted", s.mutedChannels);
   c.tz = getS(p, "tz", c.tz);
@@ -121,6 +122,7 @@ void saveCfg(const DeviceCfg &c) {
   p.putBool("chatsd", s.chatsToSd);
   p.putBool("phone", s.phoneMode);
   p.putBool("sound", s.alertSound);
+  p.putString("psave", s.powerSave.c_str());
   p.putBool("demo", s.demo);
   p.putString("muted", s.mutedChannels.c_str());
   p.putString("tz", c.tz.c_str());

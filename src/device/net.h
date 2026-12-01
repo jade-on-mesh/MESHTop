@@ -103,7 +103,8 @@ uint32_t currentTileGen();
 // SD card helpers for the settings web page (network task)
 std::vector<std::string> sdListFiles(const std::string &dir);
 bool sdReadTail(const std::string &path, size_t maxBytes, std::string &out);
-void resetWifi();      // network task only (web page)
+void resetWifi();
+void setPowerSave(bool on);  // any task: lower Wi-Fi transmit power (power saver), applied by the network task      // network task only (web page)
 
 st::ConnState conn();
 std::string connMsg();

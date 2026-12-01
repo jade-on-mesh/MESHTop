@@ -194,6 +194,9 @@ static void handleRoot() {
   h += numF("bright", "Brightness (%)", c.brightness, 10, 100);
   h += numF("ambient", "Go back to the map when untouched for (minutes, 0 = never)", s.idleMin, 0, 240);
   h += select("dim", "Dim the screen when untouched", s.dimMode, {{"auto", "At night (sunset to sunrise)"}, {"always", "Always"}, {"off", "Never"}});
+  h += select("psave", "Power saver (batteries, weak power supplies)", s.powerSave,
+              {{"auto", "Auto: on after a restart from a power dip"}, {"on", "On"}, {"off", "Off"}});
+  h += "<p class=h>Dimmer screen and lower Wi-Fi and radio transmit power, so a battery can keep up without flicker or restarts.</p>";
   h += select("tz", "Time zone", c.tz,
               {{"EST5EDT,M3.2.0,M11.1.0", "US Eastern"},
                {"CST6CDT,M3.2.0,M11.1.0", "US Central"},
@@ -258,6 +261,7 @@ static void handleSave() {
   c.brightness = argInt("bright", c.brightness, 10, 100);
   s.idleMin = argInt("ambient", s.idleMin, 0, 240);
   s.dimMode = arg("dim");
+  if (server.hasArg("psave")) s.powerSave = arg("psave");
   if (server.hasArg("tz")) c.tz = arg("tz");
   std::string data = arg("data");
   if (data == "radio") s.useCoreScope = false, s.radioOn = true;

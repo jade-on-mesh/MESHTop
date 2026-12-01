@@ -140,6 +140,9 @@ struct Settings {
   bool chatsToSd = true;         // keep your radio's chats on the SD card (survive restarts; the web page shows them)
   bool phoneMode = false;        // leave messages in the radio's inbox for the phone app
   bool alertSound = true;
+  // power saver for weak supplies (battery): dimmer screen, lower Wi-Fi and LoRa transmit power.
+  // auto = on after the panel restarts from a power dip (brownout) | on | off
+  std::string powerSave = "auto";
   bool demo = false;
   std::string mutedChannels;  // comma list of channel names that never alert (CoreScope chatter and your radio alike)
 };

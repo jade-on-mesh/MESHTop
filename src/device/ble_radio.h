@@ -19,6 +19,7 @@ struct Event {
 
 void start();
 void configure(bool enabled, uint32_t pin, const std::string &nameFilter);
+void setPowerSave(bool on);  // built-in radio: cap LoRa transmit power while on (Bluetooth build: nothing to do)
 void forget();  // drop the remembered radio + bonds, scan again
 bool poll(Event *&e);                        // UI thread
 uint32_t droppedFrames();  // frames lost because the queue was full (should stay 0)

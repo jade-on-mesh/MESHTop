@@ -60,6 +60,11 @@ namespace bleradio {
 static QueueHandle_t evQ, wrQ;
 static std::atomic<bool> appOn{false};  // MESHtop's "radio on" switch = the app being connected
 static std::atomic<uint32_t> dropped{0};
+// Power saver: a 22 dBm LoRa burst draws over 100 mA. While on, transmit at most POWER_SAVE_DBM; the radio's own
+// setting is untouched and comes back when the saver goes off.
+static constexpr int POWER_SAVE_DBM = 17;
+static std::atomic<bool> psWant{false};
+void setPowerSave(bool on) { psWant = on; }
 
 static void post(Event *e) {
   if (xQueueSend(evQ, &e, pdMS_TO_TICKS(20)) != pdTRUE) {
@@ -136,7 +141,19 @@ static void task(void *) {
                 (unsigned)uxTaskGetStackHighWaterMark(nullptr));
 
   bool wasOn = false;
+  int psApplied = -1;
   for (;;) {
+    {
+      int want = psWant ? 1 : 0;
+      int pref = the_mesh.getNodePrefs()->tx_power_dbm;
+      static int lastPref = -100;
+      if (want != psApplied || (want && pref != lastPref)) {
+        radio_driver.setTxPower(want ? std::min(pref, POWER_SAVE_DBM) : pref);
+        psApplied = want;
+        lastPref = pref;
+        Serial.printf("[lora] transmit power %d dBm%s\n", want ? std::min(pref, POWER_SAVE_DBM) : pref, want ? " (power saver)" : "");
+      }
+    }
     bool on = appOn;
     if (on != wasOn) {
       wasOn = on;

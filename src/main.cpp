@@ -32,6 +32,12 @@
 
 static std::string restartText;  // why the panel last started (noteRestart)
 static bool restartBad = false;   // ...and it wasn't on purpose
+static bool restartBrownout = false;  // ...because the supply dipped (weak battery or cable)
+// Power saver (Settings::powerSave): on, or auto after a brownout restart. Caps the backlight, Wi-Fi and LoRa
+// transmit power, the panel's biggest current peaks.
+static bool powerSaving = false;
+static constexpr int POWER_SAVE_BACKLIGHT = 45;  // % of the brightness setting at most
+static void updatePowerSave(const st::Settings &s);
 
 // The UI (LVGL layout and drawing, colour emoji, the SETTINGS page) runs in Arduino's loop task. Its default
 // 8 KB stack is tight for that; a stack overflow there resets the panel.
@@ -151,7 +157,14 @@ class DevicePlatform : public st::Platform {
     tilePending.clear();
   }
   void beep(int ms) override { board::beep(ms); }
-  void setBacklight(int pct) override { board::backlight(pct * dcfg.brightness / 100); }
+  void setBacklight(int pct) override {
+    lastBacklightPct = pct;
+    int v = pct * dcfg.brightness / 100;
+    if (powerSaving) v = std::min(v, POWER_SAVE_BACKLIGHT);
+    board::backlight(v);
+  }
+  int lastBacklightPct = 100;
+  bool powerSaver() override { return powerSaving; }
   void requestChannels() override {
     if (model.cfg.radioOnly() && !model.cfg.demo) return;  // CoreScope is off
     if (model.cfg.demo) {
@@ -365,6 +378,18 @@ static void centerOnRadio() {
   ui::configChanged();
 }
 
+static void updatePowerSave(const st::Settings &s) {
+  bool on = s.powerSave == "on" || (s.powerSave == "auto" && restartBrownout);
+  bool changed = on != powerSaving;
+  powerSaving = on;
+  net::setPowerSave(on);
+  bleradio::setPowerSave(on);
+  if (changed) {
+    plat.setBacklight(plat.lastBacklightPct);
+    Serial.printf("[power] power saver %s\n", on ? "on: backlight, Wi-Fi and radio transmit power lowered" : "off");
+  }
+}
+
 static void applySettings(const store::DeviceCfg &c0, bool first) {
   store::DeviceCfg c = c0;
   if (c.s.radioOnly()) c.s.radioOn = true;  // radio only needs the radio
@@ -418,6 +443,7 @@ static void applySettings(const store::DeviceCfg &c0, bool first) {
   }
   bleradio::configure(c.s.radioOn, c.s.radioPin, c.s.radioName);
   radio.leaveForPhone = c.s.phoneMode;
+  updatePowerSave(c.s);
   if (!c.s.radioOn) radio.setState(st::R_OFF, "Radio off");
   store::publish(dcfg, lists, net::connMsg());
 }
@@ -763,7 +789,11 @@ static void noteRestart() {
     case ESP_RST_DEEPSLEEP: why = "woke from sleep"; break;
     case ESP_RST_PANIC: why = "crashed (software fault)"; bad = true; break;
     case ESP_RST_INT_WDT: case ESP_RST_TASK_WDT: case ESP_RST_WDT: why = "froze (watchdog reset)"; bad = true; break;
-    case ESP_RST_BROWNOUT: why = "power dipped too low (brownout): try a better USB cable or power supply"; bad = true; break;
+    case ESP_RST_BROWNOUT:
+      why = "power dipped too low (brownout): weak battery, cable or power supply";
+      bad = true;
+      restartBrownout = true;
+      break;
     default: why = "unknown"; bad = true; break;
   }
   Preferences p;
@@ -815,6 +845,9 @@ void setup() {
   // big app data is put in PSRAM explicitly (PStr, ExtAlloc, LVGL hooks, JSON allocator).
   Serial.println("\nMESHtop v" SCOPETHING_VERSION " for CrowPanel 7\"");
   if (!board::begin()) Serial.println("[main] display init failed");
+  // came back from a power dip: don't start at full brightness, or a weak battery dips again before the
+  // settings (and the power saver) are even loaded
+  if (restartBrownout) board::backlight(POWER_SAVE_BACKLIGHT);
 
   // Hold a finger on the screen during power-up for ~4 s to forget Wi-Fi
   if (board::touchHeld()) {
@@ -889,7 +922,9 @@ void setup() {
   }
   ui::begin(&model, &plat);
   plat.setBacklight(100);
-  if (restartBad) ui::radioResult(false, "MESHtop restarted by itself: " + restartText + ". Details on STATUS.");
+  if (restartBad && powerSaving && restartBrownout)
+    ui::radioResult(false, "The power dipped too low and MESHtop restarted. Power saver is on: dimmer screen, lower Wi-Fi and radio power.");
+  else if (restartBad) ui::radioResult(false, "MESHtop restarted by itself: " + restartText + ". Details on STATUS.");
 }
 
 static uint32_t loopMaxMs = 0;  // longest pass of the screen loop (without its sleep) since the last [mem] line
