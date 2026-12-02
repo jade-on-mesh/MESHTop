@@ -25,6 +25,7 @@ struct RContact {
   uint8_t flags = 0;  // bit0 favourite
   int pathLen = -1;   // -1 = no known route yet (messages flood)
   int64_t lastAdvert = 0;
+  uint32_t lastMod = 0;  // when the radio last heard from or updated it (unix seconds): "oldest" for trimming
   bool hasLoc = false;
   double lat = 0, lon = 0;
   std::vector<uint8_t, ExtAlloc<uint8_t>> raw;  // the contact frame as the radio sent it (needed to update flags)
@@ -205,6 +206,7 @@ class Companion {
   std::string selfName, selfKey, fwVersion, model;
   double freqMHz = 0, bwKHz = 0;
   int sf = 0, cr = 0, txPower = 0, maxTxPower = 22, maxChannels = 8;
+  int maxContacts = 0;  // the radio's contact list size (device info), 0 = not known
   int battMv = -1;
   bool hasSelfLoc = false;
   double selfLat = 0, selfLon = 0;
@@ -276,6 +278,16 @@ class Companion {
   static ChanKind classify(const std::string &name, const uint8_t secret[16]);
 
   // contacts
+  // Keep room in the radio's contact list: when it's full or one short of full, remove the `count` contacts
+  // of the chosen kinds that were heard from longest ago (MeshCore doesn't record when a contact was added;
+  // its own "overwrite oldest" uses the same last-heard time). Favourites and keepContact() are never removed.
+  struct ContactRoom {
+    bool on = false;
+    bool chat = true, repeater = true, room = true;
+    int count = 5;
+  } contactRoom;
+  std::function<bool(const RContact &)> keepContact;  // the panel: My Nodes
+  void checkContactRoom(bool radioSaysFull = false);
   void removeContact(const std::string &key);
   void resetPath(const std::string &key);
   void shareContact(const std::string &key);
@@ -338,6 +350,10 @@ class Companion {
   int chanReadsLeft_ = -1;  // channel slots still to read back from the radio (-1: not started)
   bool inFlight_ = false;
   int64_t lastBatt_ = 0, lastSync_ = 0;
+  bool trimming_ = false;
+  int trimLeft_ = 0;
+  int64_t trimStarted_ = 0, nextRoomCheck_ = 0;
+  std::vector<std::string> trimmedNames_;
   std::vector<RContact> pendingContacts_;
 
   void queue(Cmd c);

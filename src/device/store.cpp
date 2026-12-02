@@ -62,6 +62,10 @@ void load(DeviceCfg &c, Lists &l) {
   s.phoneMode = p.getBool("phone", s.phoneMode);
   s.alertSound = p.getBool("sound", s.alertSound);
   s.powerSave = getS(p, "psave", s.powerSave);
+  s.keepRoom = p.getBool("keeproom", s.keepRoom);
+  s.roomChat = p.getBool("roomchat", s.roomChat);
+  s.roomRepeaters = p.getBool("roomrpt", s.roomRepeaters);
+  s.roomRooms = p.getBool("roomroom", s.roomRooms);
   s.demo = p.getBool("demo", s.demo);
   s.mutedChannels = getS(p, "muted", s.mutedChannels);
   c.tz = getS(p, "tz", c.tz);
@@ -123,6 +127,10 @@ void saveCfg(const DeviceCfg &c) {
   p.putBool("phone", s.phoneMode);
   p.putBool("sound", s.alertSound);
   p.putString("psave", s.powerSave.c_str());
+  p.putBool("keeproom", s.keepRoom);
+  p.putBool("roomchat", s.roomChat);
+  p.putBool("roomrpt", s.roomRepeaters);
+  p.putBool("roomroom", s.roomRooms);
   p.putBool("demo", s.demo);
   p.putString("muted", s.mutedChannels.c_str());
   p.putString("tz", c.tz.c_str());

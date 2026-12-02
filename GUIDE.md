@@ -253,6 +253,11 @@ keeps your settings and, on LORA, your built-in map.
   both), the map card, dimming, the settings QR code, and why the panel last started (handy if it restarts on its own).
 - **SETTINGS**: everything from the phone settings page, right on the panel: data source, area, alerts, radio,
   display, time zone, and changing or forgetting Wi-Fi.
+  - **Keep room for new contacts** (under YOUR RADIO): a MeshCore radio holds a fixed number of contacts (350 on
+    most), and once it's full, new nodes aren't added. With this on, when the list is full or one short, MESHtop
+    removes the **5 heard from in the longest time**, of the kinds you tick (people, repeaters, room servers), and
+    says which. MeshCore doesn't record when a contact was added, so "oldest" means not heard from for the
+    longest. **Favourites and My Nodes are never removed.**
 
 In a chat, **Quick reply** (next to *Write a message...*) opens a list of short replies; tap one to send it.
 

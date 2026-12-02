@@ -206,7 +206,8 @@ static std::string pageKey(const PanelConfig &c) {
     k += *v + '\x1f';
   for (int v : {s.radiusMi, s.quietMin, s.silentHours, s.radioPin, s.idleMin, c.brightness, (int)s.demo, (int)s.showControl,
                 (int)s.alertMyNodes, (int)s.mentionMyNodes, (int)s.alertNewNodes, (int)s.alertSound, (int)s.chatsToSd,
-                (int)s.phoneMode, (int)s.useCoreScope, (int)s.radioOn})
+                (int)s.phoneMode, (int)s.useCoreScope, (int)s.radioOn, (int)s.keepRoom, (int)s.roomChat, (int)s.roomRepeaters,
+                (int)s.roomRooms})
     k += std::to_string(v) + ',';
   return k + (P->powerSaver() ? "ps" : "") + P->netInfo();
 }
@@ -335,6 +336,14 @@ static void settingsRebuild() {
     lv_obj_t *r = row(c, "Paired with a different radio?");
     lv_obj_t *fb = mkBtn(r, "Forget radio", [](lv_event_t *) { P->radioForget(); }, nullptr, C_BTN, C_TEXT, F14);
     lv_obj_set_height(fb, 42);
+  }
+  switchRow(c, "Keep room for new contacts", &s.keepRoom,
+            "When the radio's contact list is full, remove the 5 heard from in the longest time, so new ones can still be "
+            "added. Favourites and My Nodes are never removed.");
+  if (s.keepRoom) {
+    switchRow(c, "   ...people (chat nodes)", &s.roomChat);
+    switchRow(c, "   ...repeaters", &s.roomRepeaters);
+    switchRow(c, "   ...room servers", &s.roomRooms);
   }
 
   c = section("DISPLAY");

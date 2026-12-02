@@ -213,6 +213,11 @@ void Companion::disconnected() {
 
 void Companion::tick() {
   int64_t t = now();
+  if (trimming_ && t - trimStarted_ > 60000) trimming_ = false;  // a removal never answered: try again later
+  if (t >= nextRoomCheck_) {
+    nextRoomCheck_ = t + 30000;
+    checkContactRoom();
+  }
   if (discovery.running && t >= discovery.until) {
     discovery.running = false;
     discovery.done = true;
@@ -600,6 +605,51 @@ void Companion::renameChannel(int idx, const std::string &name) {
 }
 
 // ---------------------------------------------------------------- contacts
+void Companion::checkContactRoom(bool radioSaysFull) {
+  if (!contactRoom.on || trimming_ || state != R_READY) return;
+  if (!radioSaysFull && (maxContacts <= 0 || (int)contacts.size() < maxContacts - 1)) return;
+  std::vector<const RContact *> cand;
+  for (auto &c : contacts) {
+    bool kind = (c.type == CT_CHAT && contactRoom.chat) || (c.type == CT_REPEATER && contactRoom.repeater) ||
+                (c.type == CT_ROOM && contactRoom.room);
+    if (!kind || c.fav() || (keepContact && keepContact(c))) continue;
+    cand.push_back(&c);
+  }
+  std::sort(cand.begin(), cand.end(), [](const RContact *a, const RContact *b) {
+    return a->lastMod != b->lastMod ? a->lastMod < b->lastMod : std::string(a->key) < std::string(b->key);
+  });
+  int n = std::min<int>(std::max(1, contactRoom.count), (int)cand.size());
+  if (n == 0) {
+    if (radioSaysFull)
+      toast(false, "Your radio's contact list is full, and everything Keep room may remove is a favourite or one of My Nodes.");
+    return;
+  }
+  std::vector<std::pair<std::string, std::string>> pick;  // key, name (pointers don't survive the removals)
+  for (int i = 0; i < n; i++) pick.push_back({cand[i]->key, cand[i]->name});
+  trimming_ = true;
+  trimLeft_ = n;
+  trimStarted_ = now();
+  trimmedNames_.clear();
+  say("[contacts] list " + std::to_string(contacts.size()) + "/" + std::to_string(maxContacts) + ": removing the " +
+      std::to_string(n) + " heard from longest ago");
+  for (auto &k : pick) {
+    std::vector<uint8_t> f = {CMD_REMOVE_CONTACT};
+    putKey(f, k.first);
+    std::string key = k.first, name = k.second;
+    simple(f, "", "Couldn't remove " + name + " to make room", [this, key, name]() {
+      contacts.erase(std::remove_if(contacts.begin(), contacts.end(), [&](const RContact &c) { return c.key == key; }), contacts.end());
+      trimmedNames_.push_back(name);
+      if (--trimLeft_ <= 0) {
+        trimming_ = false;
+        std::string list;
+        for (size_t i = 0; i < trimmedNames_.size(); i++) list += (i ? ", " : "") + trimmedNames_[i];
+        toast(true, "Contact list nearly full: removed " + std::to_string(trimmedNames_.size()) + " not heard from in the longest time (" + list + ")");
+      }
+      if (onChange) onChange();
+    });
+  }
+}
+
 void Companion::removeContact(const std::string &key) {
   std::vector<uint8_t> f = {CMD_REMOVE_CONTACT};
   putKey(f, key);
@@ -1025,6 +1075,7 @@ void Companion::parseContact(const uint8_t *d, size_t n, RContact &c) {
   c.hasLoc = lat != 0 || lon != 0;
   c.lat = lat / 1e6;
   c.lon = lon / 1e6;
+  c.lastMod = u32(p + 8);
 }
 
 // ---------------------------------------------------------------- "heard by" and routes
@@ -1344,6 +1395,7 @@ void Companion::frame(const uint8_t *d, size_t n) {
         if (RContact *old = contactByPrefix(c.key)) *old = c;
         else contacts.push_back(c);
         if (onChange) onChange();
+        checkContactRoom();
       }
       return;
     }
@@ -1360,7 +1412,8 @@ void Companion::frame(const uint8_t *d, size_t n) {
       }
       return;
     case PUSH_CONTACTS_FULL:
-      toast(false, "Your radio's contact list is full. Remove some people or repeaters.");
+      if (contactRoom.on) checkContactRoom(true);
+      else toast(false, "Your radio's contact list is full. Remove some people or repeaters, or turn on Keep room for new contacts in SETTINGS.");
       return;
     case PUSH_LOGIN_SUCCESS:
     case PUSH_LOGIN_FAIL:
@@ -1490,6 +1543,7 @@ void Companion::frame(const uint8_t *d, size_t n) {
   switch (code) {
     case RESP_DEVICE_INFO:
       if (n >= 2) fwCode = d[1];
+      if (n >= 3) maxContacts = d[2] * 2;  // sent as half the count
       if (n >= 4) maxChannels = std::max(1, std::min<int>(d[3], 40));
       if (n >= 80) {
         model = cstr(d + 20, 40);

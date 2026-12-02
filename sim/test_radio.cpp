@@ -180,6 +180,87 @@ int main() {
   r.run();
   check(r.hashMode == 2, "...and nothing is sent to it");
 
+  // Keep room for new contacts: a full list loses the 5 heard from longest ago, of the chosen kinds only,
+  // never favourites or the ones the panel wants kept
+  {
+    Companion k;
+    FakeRadio kr;
+    kr.c = &k;
+    kr.oldFirmware = false;
+    k.nowMs = [] { return T; };
+    k.clockValid = [] { return true; };
+    k.write = [&](const std::vector<uint8_t> &f) { kr.toRadio.push_back(f); };
+    std::vector<std::string> kt;
+    k.onResult = [&](bool, const std::string &t) { kt.push_back(t); };
+    k.connected();
+    kr.run();
+    k.maxContacts = 20;
+    auto mk = [](int i, uint8_t type, uint32_t lastMod, bool fav) {
+      std::vector<uint8_t> f = {0x8A};  // new advert push: [code][key 32][type][flags][path len][path 64][name 32][advert][lat][lon][lastmod]
+      for (int b = 0; b < 32; b++) f.push_back((uint8_t)(i * 7 + b));
+      f.push_back(type);
+      f.push_back(fav ? 1 : 0);
+      f.push_back(0xFF);
+      f.resize(f.size() + 64, 0);
+      std::string nm = "Node" + std::to_string(i);
+      for (int b = 0; b < 32; b++) f.push_back(b < (int)nm.size() ? nm[b] : 0);
+      for (uint32_t v : {lastMod, 0u, 0u, lastMod})
+        for (int b = 0; b < 4; b++) f.push_back((uint8_t)(v >> (8 * b)));
+      return f;
+    };
+    // 0-4: the oldest, but 0 is a favourite, 1 is a sensor, 2 is "mine"; 5-18 newer
+    k.keepContact = [](const RContact &c) { return c.name == std::string("Node2"); };
+    std::vector<uint8_t> removed;
+    for (int i = 0; i < 19; i++) {
+      auto f = mk(i, i == 1 ? CT_SENSOR : i % 3 == 0 ? CT_REPEATER : CT_CHAT, 1000 + i * 10, i == 0);
+      k.frame(f.data(), f.size());
+    }
+    kr.run();
+    check(k.contacts.size() == 19, "Keep room off: nothing is removed at 19 of 20");
+    k.contactRoom.on = true;
+    k.contactRoom.room = true;
+    // watch what's sent: count removals
+    int removes = 0;
+    k.write = [&](const std::vector<uint8_t> &f) {
+      if (f[0] == 15) removes++;
+      kr.toRadio.push_back(f);
+    };
+    k.checkContactRoom();
+    kr.run();
+    bool keptRight = true;
+    for (const char *gone : {"Node3", "Node4", "Node5", "Node6", "Node7"}) {
+      for (auto &c : k.contacts) keptRight &= c.name != std::string(gone);
+    }
+    for (const char *kept : {"Node0", "Node1", "Node2", "Node8"}) {
+      bool found = false;
+      for (auto &c : k.contacts) found |= c.name == std::string(kept);
+      keptRight &= found;
+    }
+    check(removes == 5 && k.contacts.size() == 14 && keptRight,
+          "Keep room on at 19 of 20: the 5 oldest go; the favourite, the sensor and the kept one stay");
+    check(!kt.empty() && kt.back().find("removed 5") != std::string::npos, "...and one message says so");
+    removes = 0;
+    k.contactRoom.chat = false;  // repeaters only now
+    auto count = [&](uint8_t t) {
+      int n = 0;
+      for (auto &c : k.contacts) n += c.type == t;
+      return n;
+    };
+    int chatsBefore = count(CT_CHAT), rptBefore = count(CT_REPEATER);
+    for (int i = 19; i < 25; i++) {  // six new people fill the list again
+      auto f = mk(i, CT_CHAT, 5000 + i, false);
+      k.frame(f.data(), f.size());
+      kr.run();
+    }
+    check(removes > 0 && count(CT_CHAT) == chatsBefore + 6 && count(CT_REPEATER) < rptBefore,
+          "with people unticked only repeaters are removed");
+    k.contactRoom.on = false;
+    std::vector<uint8_t> full = {0x90};
+    kt.clear();
+    k.frame(full.data(), full.size());
+    check(!kt.empty() && kt.back().find("full") != std::string::npos, "Keep room off: a full list is only reported");
+  }
+
   printf(fails ? "RADIO TESTS FAILED (%d)\n" : "RADIO TESTS OK\n", fails);
   return fails ? 1 : 0;
 }

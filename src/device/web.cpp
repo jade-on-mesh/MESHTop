@@ -190,6 +190,11 @@ static void handleRoot() {
   h += check("phone", "Leave messages for my phone", s.phoneMode);
   h += "<p class=h>Messages stay waiting on your radio, so the MeshCore phone app still gets them. MESHtop shows channel messages from what your radio hears; direct messages only reach the phone app. Messages you send from MESHtop never appear in the phone app.</p>";
 #endif
+  h += check("keeproom", "Keep room for new contacts", s.keepRoom);
+  h += "<p class=h>When your radio's contact list is full (or one short), MESHtop removes the 5 contacts of the kinds ticked below that it heard from longest ago, so new ones can still be added. Favourites and My Nodes are never removed.</p>";
+  h += check("roomchat", "...people (chat nodes)", s.roomChat);
+  h += check("roomrpt", "...repeaters", s.roomRepeaters);
+  h += check("roomroom", "...room servers", s.roomRooms);
   h += "<h2>DISPLAY</h2>";
   h += numF("bright", "Brightness (%)", c.brightness, 10, 100);
   h += numF("ambient", "Go back to the map when untouched for (minutes, 0 = never)", s.idleMin, 0, 240);
@@ -271,6 +276,10 @@ static void handleSave() {
   s.radioPin = argInt("rpin", s.radioPin, 0, 999999);
   s.chatsToSd = server.hasArg("chatsd");
   s.phoneMode = server.hasArg("phone");
+  s.keepRoom = server.hasArg("keeproom");
+  s.roomChat = server.hasArg("roomchat");
+  s.roomRepeaters = server.hasArg("roomrpt");
+  s.roomRooms = server.hasArg("roomroom");
   net::Event *e = new net::Event();
   e->type = net::EV_SETTINGS;
   e->cfg = c;

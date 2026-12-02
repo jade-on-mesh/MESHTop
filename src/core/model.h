@@ -143,6 +143,10 @@ struct Settings {
   // power saver for weak supplies (battery): dimmer screen, lower Wi-Fi and LoRa transmit power.
   // auto = on for a few starts after a power dip (brownout) | on | off
   std::string powerSave = "auto";
+  // Keep room for new contacts: when the radio's contact list is (nearly) full, remove the 5 of these kinds
+  // heard from longest ago (never favourites or My Nodes)
+  bool keepRoom = false;
+  bool roomChat = true, roomRepeaters = true, roomRooms = true;
   bool demo = false;
   std::string mutedChannels;  // comma list of channel names that never alert (CoreScope chatter and your radio alike)
 };

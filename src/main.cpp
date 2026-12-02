@@ -456,6 +456,11 @@ static void applySettings(const store::DeviceCfg &c0, bool first) {
   bleradio::configure(c.s.radioOn, c.s.radioPin, c.s.radioName);
   radio.leaveForPhone = c.s.phoneMode;
   updatePowerSave(c.s);
+  radio.contactRoom.on = c.s.keepRoom;
+  radio.contactRoom.chat = c.s.roomChat;
+  radio.contactRoom.repeater = c.s.roomRepeaters;
+  radio.contactRoom.room = c.s.roomRooms;
+  radio.checkContactRoom();
   if (!c.s.radioOn) radio.setState(st::R_OFF, "Radio off");
   store::publish(dcfg, lists, net::connMsg());
 }
@@ -924,6 +929,7 @@ void setup() {
   radio.onStore = storeChat;
   radio.leaveForPhone = model.cfg.phoneMode;
   radio.onResult = [](bool ok, const std::string &t) { ui::radioResult(ok, t); };
+  radio.keepContact = [](const st::RContact &c) { return model.isMine(c.key); };  // Keep room never removes My Nodes
   radio.randomBytes = [](uint8_t *b, size_t n) { esp_fill_random(b, n); };  // hardware RNG for private channel keys
   radio.log = [](const std::string &m) { Serial.println(m.c_str()); };
   bleradio::start();
